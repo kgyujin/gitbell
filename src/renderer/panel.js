@@ -100,7 +100,7 @@ function renderHeader() {
   $('#header').innerHTML = `
     <span class="brand">${icon('catBell', 'brand-icon')}<strong>GitBell</strong>${unread}</span>
     <span class="spacer"></span>
-    ${view.showsOnboarding ? '' : iconButton('search', keys(t('Search (Ctrl+F)')), 'data-ui="toggleSearch"', { active: view.showingSearch })}
+    ${view.showsOnboarding ? '' : iconButton('search', keys(t('Search (Ctrl+F)')), 'data-ui="toggleSearch"', { active: view.showingSearch && !view.showingReviews })}
     ${view.unreadCount > 0 ? iconButton('checkCircle', t('Mark all as read'), actionAttrs('markRead')) : ''}
     ${iconButton('refresh', keys(t('Refresh (Ctrl+R)')), actionAttrs('refresh'), { spinning: view.isRefreshing })}
     ${iconButton('settings', keys(t('Settings (Ctrl+,)')), actionAttrs('setShowingSettings', true))}`;
@@ -973,7 +973,8 @@ function refreshTimes(force = false) {
 // MARK: - 입력
 
 function toggleSearch(force) {
-  const on = force == null ? !view.showingSearch : force;
+  // 내 리뷰를 보는 동안은 검색칸이 숨어 있다. 검색을 누르면 알림 목록으로 돌아가 검색칸을 연다(setShowingSearch).
+  const on = force == null ? view.showingReviews || !view.showingSearch : force;
   bridge.action('setShowingSearch', on);
   if (on) {
     // 검색칸은 주 프로세스가 보낸 화면 자료로 다시 그리기 전까지 숨어 있어 초점을 받지 못한다.

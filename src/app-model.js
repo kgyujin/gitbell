@@ -476,6 +476,8 @@ class AppModel {
   setShowingSearch(on) {
     this.showingSearch = Boolean(on);
     if (!this.showingSearch) this.search = '';
+    // 검색은 알림 목록을 거른다. 내 리뷰를 보다가 검색을 열면 알림 목록으로 돌아간다.
+    if (this.showingSearch) this.showingReviews = false;
     this.emit();
   }
 

@@ -23,6 +23,7 @@ test('내 리뷰: 필터 줄의 칩으로 같은 자리에서 바꿔 보고, 칩
   assert.equal(await window.locator('#header').isVisible(), true);
   assert.equal(await window.locator('.filters .row.small').count(), 0, '알림을 거르는 둘째 줄은 숨는다');
   assert.equal(await window.locator('#searchBox').isVisible(), false, '알림 검색칸은 숨는다');
+  assert.equal(await window.locator('[data-ui="toggleSearch"].active').count(), 0, '숨은 검색칸의 돋보기는 켜진 모양이 아니다');
 
   const titles = (section) => window.locator(`#reviewsList section[data-section="${section}"] .title`).allTextContents();
   // 요청받은 PR이 먼저, 이미 리뷰한 #58(리뷰 뒤 새 커밋)과 #340은 리뷰할 수 있는 PR에 없다.
@@ -61,6 +62,14 @@ test('내 리뷰: 필터 줄의 칩으로 같은 자리에서 바꿔 보고, 칩
   await window.waitForSelector('#reviewsList', { state: 'detached' });
   assert.equal(await window.locator('.filters .row.small').isVisible(), true);
   assert.equal(await window.locator('#searchBox').isVisible(), true, '검색칸은 그대로 열려 있다');
+  // 내 리뷰를 보다가 돋보기를 누르면 알림 목록으로 돌아가 검색칸에 초점이 간다.
+  await window.keyboard.press('Escape');
+  await window.waitForSelector('#searchBox', { state: 'hidden' });
+  await reviewsChip.click();
+  await window.waitForSelector('#reviewsList');
+  await window.locator('[data-ui="toggleSearch"]').click();
+  await window.waitForSelector('#reviewsList', { state: 'detached' });
+  await window.waitForFunction(() => document.activeElement?.id === 'searchInput');
   assert.deepEqual(errors, []);
   assert.deepEqual(consoleErrors, []);
 });

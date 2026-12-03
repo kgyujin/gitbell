@@ -178,4 +178,7 @@ test('앱: 예전에 켜 둔 내 PR 필터는 켤 때 끄고(칩이 내 리뷰�
   assert.equal(model.viewModel().showingReviews, true, '검색어만 바꾸면 그대로');
   model.setQuery({ category: 'pullRequests' });
   assert.equal(model.viewModel().showingReviews, false);
+  model.setShowingReviews(true);
+  model.setShowingSearch(true);
+  assert.equal(model.viewModel().showingReviews, false, '검색을 열면 알림 목록으로');
 });
