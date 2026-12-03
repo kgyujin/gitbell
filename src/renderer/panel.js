@@ -105,13 +105,19 @@ function brandLogo() {
       <path d="${CAT_BELL}" stroke-width="1"/><path d="${CLAPPER}Z" stroke-width="1"/></g></svg>`;
 }
 
+/** 설정에서 고른 내 그림. 꾸밈이라 화면 읽기에는 읽히지 않는다. */
+function themePicture(className) {
+  const src = view.settings.themeImage;
+  return src ? `<img class="${className}" src="${esc(src)}" alt="" draggable="false">` : '';
+}
+
 function renderHeader() {
   // 숫자만 읽히면 무슨 수인지 몰라, 화면 읽기에는 '안 읽음 3개'로 읽힌다.
   // 연결 안내 화면에는 목록이 없어 안 읽은 수와 '모두 읽음'을 보이지 않는다.
   const unread = view.unreadCount > 0 && !view.showsOnboarding
     ? `<span class="count-badge" aria-hidden="true">${view.unreadCount}</span><span class="sr-only">${esc(format('%lld unread', view.unreadCount))}</span>` : '';
   $('#header').innerHTML = `
-    <span class="brand">${brandLogo()}<strong>GitBell</strong>${unread}</span>
+    <span class="brand">${brandLogo()}<strong>GitBell</strong>${unread}${themePicture('brand-picture')}</span>
     <span class="spacer"></span>
     ${view.showsOnboarding ? '' : iconButton('search', keys(t('Search (Ctrl+F)')), 'data-ui="toggleSearch"', { active: view.showingSearch && !view.showingReviews })}
     ${view.unreadCount > 0 && !view.showsOnboarding ? iconButton('checkCircle', t('Mark all as read'), actionAttrs('markRead')) : ''}
@@ -224,7 +230,8 @@ function renderList() {
       return `<div class="${empty}">${icon('filter', 'empty-icon')}<strong>${esc(t('Nothing matches these filters'))}</strong>
         <button type="button" class="pill" ${actionAttrs('resetFilters')}>${esc(t('Reset filters'))}</button></div>${later}`;
     }
-    return `<div class="${empty}">${icon(view.isFirstLoad ? 'hourglass' : 'checkCircle', 'empty-icon')}
+    const picture = !view.isFirstLoad && themePicture('empty-picture');
+    return `<div class="${empty}">${picture || icon(view.isFirstLoad ? 'hourglass' : 'checkCircle', 'empty-icon')}
       <strong>${esc(t(view.isFirstLoad ? 'Loading your GitHub activity…' : 'No activity yet'))}</strong>
       ${view.isFirstLoad ? '' : `<span class="secondary">${esc(t('New pull requests, reviews, merges and commits will show up here.'))}</span>`}</div>${later}`;
   }
@@ -422,6 +429,9 @@ function segmented(label, options, current, act, className = '') {
 
 const DIVIDER = '<div class="divider"></div>';
 
+/** Windows 강조색(init). 기본 테마에서 포인트 색을 고르지 않았으면 이것을 쓴다. */
+let systemAccent = null;
+
 function renderSettings() {
   const s = view.settings;
   const tabs = [['notifications', t('Notifications'), 'bell'], ['list', t('List'), 'rows'], ['general', t('General'), 'settings']];
@@ -535,6 +545,40 @@ function listSettings(s) {
   return settingsSection(t('List'), list.join('')) + settingsSection(t('Search'), searchHelp);
 }
 
+/** 모양: 테마, 포인트 색, 내 그림. 색 견본은 그린 뒤 paintSwatches가 칠한다(보안 정책이 style 속성을 막는다). */
+function appearanceSettings(s) {
+  const current = THEMES.find((theme) => theme.id === s.theme) || THEMES[0];
+  const themes = `<div class="setting-block"><div class="setting-line">${icon('palette', 'row-icon secondary')}<span class="row-label"><span>${esc(t('Theme'))}</span>
+    <span class="subtitle">${esc(t('Chiikawa themes use only the characters’ colors.'))}</span></span></div>
+    <div class="theme-grid" role="radiogroup" aria-label="${esc(t('Theme'))}">${THEMES.map((theme) => `
+      <button type="button" role="radio" class="theme-option${theme.id === current.id ? ' selected' : ''}" aria-checked="${theme.id === current.id}" ${actionAttrs('setOptions', { theme: theme.id })}>
+        <span class="theme-swatch" data-tint="${theme.tint || ''}" data-color="${theme.id === 'default' ? (systemAccent || theme.accent) : theme.accent}"></span><span class="theme-name">${esc(t(theme.name))}</span></button>`).join('')}</div></div>`;
+  const themeColor = current.id === 'default' ? (systemAccent || current.accent) : current.accent;
+  const custom = s.accent && !ACCENT_PRESETS.includes(s.accent);
+  const accent = `<div class="setting-block"><div class="setting-line">${icon('circleDot', 'row-icon secondary')}<span class="row-label"><span>${esc(t('Accent color'))}</span></span></div>
+    <div class="swatches" role="radiogroup" aria-label="${esc(t('Accent color'))}">
+      <button type="button" role="radio" class="swatch auto${s.accent ? '' : ' selected'}" aria-checked="${!s.accent}" ${actionAttrs('setOptions', { accent: null })}><span class="swatch-dot" data-color="${themeColor}"></span>${esc(t('Theme color'))}</button>
+      ${ACCENT_PRESETS.map((color) => `<button type="button" role="radio" class="swatch${s.accent === color ? ' selected' : ''}" aria-checked="${s.accent === color}" aria-label="${color}" data-color="${color}" ${actionAttrs('setOptions', { accent: color })}></button>`).join('')}
+      <label class="swatch custom${custom ? ' selected' : ''}" title="${esc(t('Other color…'))}"${custom ? ` data-color="${s.accent}"` : ''}>${custom ? '' : icon('plus')}
+        <input type="color" id="accentInput" value="${s.accent || themeColor}" aria-label="${esc(t('Other color…'))}"></label></div></div>`;
+  const picture = `<div class="setting-block"><div class="setting-line">${icon('image', 'row-icon secondary')}<span class="row-label"><span>${esc(t('My picture'))}</span>
+    <span class="subtitle">${esc(t('Each theme keeps its own picture, shown next to the name and when the list is empty. It stays on this computer.'))}</span></span>
+    ${themePicture('picture-preview')}</div>
+    <div class="row indent"><span class="spacer"></span>
+      ${s.themeImage ? `<button type="button" class="pill" ${actionAttrs('removeThemeImage')}>${esc(t('Remove'))}</button>` : ''}
+      <button type="button" class="pill" ${actionAttrs('pickThemeImage')}>${esc(t(s.themeImage ? 'Change…' : 'Choose a picture…'))}</button></div></div>`;
+  return [themes, DIVIDER, accent, DIVIDER, picture].join('');
+}
+
+/** 색 견본을 칠한다. 보안 정책(CSP)이 style 속성은 막지만 스크립트로 정하는 스타일(CSSOM)은 허용한다. */
+function paintSwatches(root) {
+  for (const swatch of root.querySelectorAll('[data-color]')) {
+    const color = swatch.dataset.color;
+    swatch.style.setProperty('--swatch', color);
+    if (swatch.dataset.tint) swatch.style.setProperty('--swatch-tint', swatch.dataset.tint);
+  }
+}
+
 function generalSettings(s) {
   const account = `
     <div class="setting-line">${icon(view.account.isConnected ? 'checkCircle' : 'x', `row-icon ${view.account.isConnected ? 'tint-green' : 'tint-red'}`)}
@@ -564,7 +608,7 @@ function generalSettings(s) {
     DIVIDER,
     tray,
   ];
-  return settingsSection(t('Account'), account) + settingsSection(t('General'), general.join(''))
+  return settingsSection(t('Account'), account) + settingsSection(t('Appearance'), appearanceSettings(s)) + settingsSection(t('General'), general.join(''))
     + settingsSection(t('Keyboard'), shortcut + DIVIDER + keysHelp);
 }
 
@@ -916,10 +960,12 @@ function render() {
   const reviewsList = $('#reviewsList');
   const reviewsTop = reviewsList ? reviewsList.scrollTop : 0;
   document.body.classList.toggle('compact', view.settings.density === 'compact');
+  applyTheme(document.documentElement, view.settings, systemAccent);
   $('#main').hidden = view.showingSettings;
   $('#settings').hidden = !view.showingSettings;
   if (view.showingSettings) {
     renderSettings();
+    paintSwatches($('#settings'));
     $('#settingsScroll').scrollTop = settingsTop;
   } else if (showingReviews) {
     renderHeader();
@@ -1272,6 +1318,11 @@ $('#searchClear').addEventListener('click', () => {
   bridge.action('setQuery', { search: '' });
 });
 
+// 포인트 색의 '다른 색': 색 고르기 창을 닫을 때(change) 한 번 저장한다(끄는 동안 바뀔 때마다 저장하지 않게).
+document.addEventListener('change', (event) => {
+  if (event.target.id === 'accentInput') bridge.action('setOptions', { accent: event.target.value });
+});
+
 // MARK: - 시작
 
 async function start() {
@@ -1281,7 +1332,7 @@ async function start() {
   locale = init.locale || 'en-US';
   platform = init.platform || platform;
   document.documentElement.lang = locale.slice(0, 2);
-  if (init.accent) document.documentElement.style.setProperty('--accent', init.accent);
+  systemAccent = init.accent || null;
   setMaxHeight(init.maxHeight);
   $('#searchIcon').innerHTML = icon('search');
   $('#searchClear').innerHTML = icon('x');

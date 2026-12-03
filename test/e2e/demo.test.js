@@ -475,3 +475,55 @@ test('단추에 마우스를 올리면 아이콘이 움직이고, 목록 줄 아
   assert.deepEqual(badge, []);
   assert.deepEqual(errors, []);
 });
+
+test('설정: 테마·포인트 색·내 그림', async (t) => {
+  const { app, window, errors } = await launch({ args: ['--demo'], env: isolatedEnv({ GITBELL_LANG: 'ko' }) });
+  t.after(() => app.close());
+  await window.waitForSelector('.row-item');
+  const colors = () => window.evaluate(() => {
+    const style = getComputedStyle(document.documentElement);
+    return { theme: document.documentElement.dataset.theme, accent: style.getPropertyValue('--accent').trim(),
+      onAccent: style.getPropertyValue('--on-accent').trim(), bg: style.getPropertyValue('--bg').trim() };
+  });
+  const before = await colors();
+  assert.equal(before.theme, 'default');
+
+  await window.keyboard.press('ControlOrMeta+,');
+  await window.waitForSelector('#settings:not([hidden])');
+  await window.click('[data-ui="tab:general"]');
+  // 테마를 고르면 포인트 색과 바탕이 바뀐다. 밝은 노랑(우사기)에는 흰 글자 대신 검은 글자를 쓴다.
+  await window.getByRole('radio', { name: '우사기' }).click();
+  await window.waitForFunction(() => document.documentElement.dataset.theme === 'usagi');
+  const usagi = await colors();
+  assert.equal(usagi.accent, '#e9ad1c');
+  assert.equal(usagi.onAccent, '#1b1b1b');
+  assert.notEqual(usagi.bg, before.bg);
+  assert.equal(await window.getByRole('radio', { name: '우사기' }).getAttribute('aria-checked'), 'true');
+
+  // 포인트 색을 고르면 테마의 바탕은 두고 포인트 색만 바뀐다. '테마 색'을 누르면 되돌아간다.
+  await window.getByRole('radio', { name: '#1a7f37' }).click();
+  await window.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() === '#1a7f37');
+  assert.equal((await colors()).bg, usagi.bg);
+  await window.getByRole('radio', { name: '테마 색' }).click();
+  await window.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() === '#e9ad1c');
+
+  // 내 그림: 고르기 창 대신 앱 아이콘을 고른 것으로 하고, 머리줄과 설정에 보이는지 본다. 지우면 사라진다.
+  await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); },
+    require('node:path').join(__dirname, '..', '..', 'assets', 'icon.png'));
+  await window.getByRole('button', { name: '그림 고르기…' }).click();
+  await window.waitForSelector('.picture-preview');
+  assert.match(await window.locator('.picture-preview').getAttribute('src'), /^data:image\/png;base64,/);
+  await window.getByRole('button', { name: '지우기', exact: true }).click();
+  await window.waitForSelector('.picture-preview', { state: 'detached' });
+  await window.getByRole('button', { name: '그림 고르기…' }).click();
+  await window.waitForSelector('.picture-preview');
+  // 그림은 테마마다 따로: 다른 테마로 바꾸면 그 테마의 그림(없음)이 나오고, 돌아오면 다시 나온다.
+  await window.getByRole('radio', { name: '치이카와' }).click();
+  await window.waitForSelector('.picture-preview', { state: 'detached' });
+  await window.getByRole('radio', { name: '우사기' }).click();
+  await window.waitForSelector('.picture-preview');
+  await window.click('.settings-header button');
+  await window.waitForSelector('#settings', { state: 'hidden' });
+  assert.equal(await window.locator('.brand-picture').count(), 1);
+  assert.deepEqual(errors, []);
+});

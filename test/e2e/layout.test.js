@@ -308,8 +308,10 @@ test("'마지막으로 본 뒤' 줄은 글자가 커도 두 줄로 넘어가지 
       oneLine: new Set(shown.map((chip) => Math.round(chip.getBoundingClientRect().top))).size <= 1,
     };
   });
-  // 자리가 넉넉하면 긴 제목과 칩 네 개가 다 보인다.
-  assert.deepEqual(await measure(), { title: '마지막으로 본 뒤 새 소식 4개', chips: 4, fits: true, oneLine: true });
+  // 보통 글자 크기에서는 칩 네 개가 다 보인다(제목은 글꼴 폭에 따라 긴 것 또는 줄인 것).
+  const normal = await measure();
+  assert.ok(['마지막으로 본 뒤 새 소식 4개', '새 소식 4개'].includes(normal.title), normal.title);
+  assert.deepEqual({ ...normal, title: null }, { title: null, chips: 4, fits: true, oneLine: true });
   // macOS 글꼴처럼 글자가 넓으면 제목을 줄이고, 그래도 넘치면 칩을 숨겨 한 줄을 지킨다.
   await window.evaluate(() => {
     // 보안 정책(CSP)이 <style> 태그를 막아 adoptedStyleSheets로 넣는다.

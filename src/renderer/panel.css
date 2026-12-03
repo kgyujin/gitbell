@@ -4,7 +4,8 @@
   color-scheme: light dark;
   --accent: #0a64d6;
   /* 글자·작은 점에 쓰는 강조색. 어두운 테마에서는 --accent가 배경과 대비가 낮아(약 3:1) 밝게 섞는다. */
-  --accent-text: var(--accent);
+  /* 밝은 화면에서는 테마가 바탕과 대비를 맞춘 --accent-ink를 쓴다(themes.js). */
+  --accent-text: var(--accent-ink, var(--accent));
   --bg: #f3f3f3;
   /* 떠 있는 메뉴의 바탕. 패널 바탕과 같으면 어두운 테마에서 메뉴가 꺼져 보인다. */
   --layer: #f9f9f9;
@@ -53,6 +54,18 @@
     --blue: #58a6ff;
     --teal: #39c5cf;
     --gray: #8b949e;
+  }
+}
+
+/* 테마(themes.js): 바탕과 메뉴에 테마 색을 옅게 섞는다. 카드·hover·테두리는 반투명이라 그대로 어울린다. */
+:root[data-theme]:not([data-theme="default"]) {
+  --bg: color-mix(in srgb, var(--tint) 45%, #f6f6f6);
+  --layer: color-mix(in srgb, var(--tint) 25%, #fbfbfb);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme]:not([data-theme="default"]) {
+    --bg: color-mix(in srgb, var(--accent) 9%, #1e1e1e);
+    --layer: color-mix(in srgb, var(--accent) 8%, #2a2a2a);
   }
 }
 
@@ -133,10 +146,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 
 .brand { display: flex; align-items: center; gap: 6px; font-size: 14px; }
 .brand-logo { width: 20px; height: 20px; flex: none; }
+/* 내 그림(설정에서 고른 그림): 머리줄 이름 옆에 작게, 빈 목록에서는 크게. 누를 수 없는 꾸밈이다. */
+.brand-picture { height: 28px; max-width: 72px; margin: -4px 0; object-fit: contain; flex: none; pointer-events: none; }
+.empty-picture { max-width: 120px; max-height: 96px; object-fit: contain; pointer-events: none; }
 
 .count-badge {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent, #fff);
   font-size: 11px;
   font-weight: 700;
   padding: 0 6px;
@@ -203,7 +219,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 }
 .chip:hover { background: var(--hover); }
 .chip.small { height: var(--control-sm); padding: 0 8px; }
-.chip.selected { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip.selected { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
 .chip.selected:hover { background: var(--accent); filter: brightness(1.08); }
 .chip-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .chip-dot.person { width: 10px; height: 10px; background: none; display: grid; }
@@ -567,7 +583,7 @@ code {
   padding: 0 12px;
   border-radius: var(--radius);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent, #fff);
   font-weight: 600;
 }
 .button:hover:not(:disabled) { filter: brightness(1.08); }
@@ -592,6 +608,29 @@ code {
 .row-icon { width: 16px; height: 16px; }
 .caption { margin: 8px 0 2px; font-size: 11px; color: var(--secondary); }
 .indent { padding-left: 24px; margin: 0; }
+/* 모양: 테마 · 포인트 색 · 내 그림. 견본 색은 paintSwatches가 --swatch(·--swatch-tint)로 넣는다. */
+.theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px 0 2px 24px; }
+.theme-option { display: flex; align-items: center; gap: 6px; height: var(--control-md); padding: 0 8px; min-width: 0;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); font-size: 11px; font-weight: 500; }
+.theme-option:hover { background: var(--hover); }
+.theme-option.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+/* 왼쪽 위는 바탕에 섞는 색, 오른쪽 아래는 포인트 색. */
+.theme-swatch { width: 14px; height: 14px; flex: none; border-radius: var(--radius-sm); border: 1px solid var(--border);
+  background: linear-gradient(135deg, var(--swatch-tint, var(--bg)) 50%, var(--swatch) 50%); }
+.theme-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 4px 4px 24px; }
+.swatch { position: relative; display: inline-grid; place-items: center; width: var(--control-sm); height: var(--control-sm);
+  border-radius: var(--radius); border: 1px solid var(--border); background: var(--swatch, var(--card)); color: var(--secondary); }
+.swatch.selected { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--swatch, var(--accent)); }
+.swatch.auto { display: inline-flex; gap: 6px; width: auto; padding: 0 8px; background: var(--card); color: var(--text); font-size: 11px; font-weight: 500; }
+.swatch.auto:hover, .swatch.custom:not([data-color]):hover { background: var(--hover); }
+.swatch.auto.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.swatch-dot { width: 10px; height: 10px; border-radius: var(--radius-sm); background: var(--swatch); }
+.swatch .icon { width: 12px; height: 12px; }
+/* '다른 색': 투명한 색 고르기 칸을 견본 위에 덮어, 누르면 시스템 색 고르기 창이 열린다. */
+.swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.picture-preview { height: 32px; max-width: 64px; object-fit: contain; flex: none; }
+
 .hidden-repo { display: flex; align-items: center; padding: 2px 0 2px 24px; font-size: 11px; }
 .hidden-repo span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .disabled-look { opacity: 0.4; }
@@ -637,7 +676,7 @@ code {
 .days { display: flex; gap: 4px; margin-bottom: 6px; }
 .day { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: var(--control-sm); border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); font-size: 11px; font-weight: 500; }
 .day:not(.selected):hover { background: var(--hover); }
-.day.selected { background: var(--accent); border-color: var(--accent); color: #fff; }
+.day.selected { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
 .times { gap: 6px; padding: 2px 0 4px; }
 .repo-level { display: flex; align-items: center; gap: 6px; padding: 3px 0 3px 24px; font-size: 11px; }
 .repo-level-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -666,7 +705,7 @@ kbd, .shortcut {
 .segment { display: inline-flex; align-items: center; justify-content: center; height: var(--control-md); padding: 0 6px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 .segment:not(.selected):hover { background: var(--hover); }
-.segment.selected { background: var(--accent); border-color: var(--accent); color: #fff; }
+.segment.selected { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
 
 .tag {
   font-size: 10px;

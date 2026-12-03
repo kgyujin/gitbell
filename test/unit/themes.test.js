@@ -1,0 +1,42 @@
+// 테마 설정: 저장된 값 정리와 화면 색 계산.
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { normalizeSettings, THEMES } = require('../../src/app-model');
+
+test('테마 설정: 모르는 테마·잘못된 색은 기본값으로, 색은 소문자로', () => {
+  assert.equal(normalizeSettings({}).theme, 'default');
+  assert.equal(normalizeSettings({}).accent, null);
+  assert.equal(normalizeSettings({ theme: 'usagi', accent: '#ABCDEF' }).theme, 'usagi');
+  assert.equal(normalizeSettings({ theme: 'usagi', accent: '#ABCDEF' }).accent, '#abcdef');
+  assert.equal(normalizeSettings({ theme: 'unknown', accent: 'red' }).theme, 'default');
+  assert.equal(normalizeSettings({ theme: 'unknown', accent: 'red' }).accent, null);
+});
+
+test('테마 색: 화면의 테마 목록이 설정과 같고, 글자 대비를 맞춘다', () => {
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(`${fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'renderer', 'themes.js'), 'utf8')}
+    ;this.THEMES = THEMES; this.applyTheme = applyTheme; this.contrast = contrast;`, context);
+  assert.deepEqual([...context.THEMES.map((theme) => theme.id)], THEMES);
+  const apply = (settings, system) => {
+    const root = { dataset: {}, values: {}, style: { setProperty(key, value) { root.values[key] = value; }, removeProperty(key) { delete root.values[key]; } } };
+    context.applyTheme(root, settings, system);
+    return root;
+  };
+  for (const { id } of context.THEMES) {
+    const { values } = apply({ theme: id });
+    // 밝은 화면에서 포인트 색 글자는 바탕과 4.5:1 이상, 포인트 색 바탕 위 글자는 흰색·검은색 중 대비가 큰 쪽.
+    assert.ok(context.contrast(values['--accent-ink'], '#f3f3f3') >= 4.5, id);
+    assert.ok(context.contrast(values['--on-accent'], values['--accent']) >= 3.5, id);
+  }
+  // 기본 테마는 Windows 강조색을 따르고, 고른 포인트 색이 있으면 그것이 먼저다.
+  assert.equal(apply({ theme: 'default' }, '#ff0066').values['--accent'], '#ff0066');
+  assert.equal(apply({ theme: 'default', accent: '#123456' }, '#ff0066').values['--accent'], '#123456');
+  assert.equal(apply({ theme: 'usagi' }, '#ff0066').values['--accent'], '#e9ad1c');
+  assert.equal(apply({ theme: 'usagi' }).dataset.theme, 'usagi');
+});

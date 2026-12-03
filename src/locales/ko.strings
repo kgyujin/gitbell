@@ -296,3 +296,27 @@
 "Next" = "다음";
 "Previous" = "이전";
 "Open" = "열기";
+
+/* 모양 */
+"Appearance" = "모양";
+"Theme" = "테마";
+"Chiikawa themes use only the characters’ colors." = "치이카와 테마는 캐릭터의 색만 씁니다.";
+"Default" = "기본";
+"Chiikawa" = "치이카와";
+"Hachiware" = "하치와레";
+"Usagi" = "우사기";
+"Momonga" = "모몽가";
+"Kurimanju" = "쿠리만쥬";
+"Rakko" = "랏코";
+"Shisa" = "시사";
+"Furuhonya" = "후루혼야";
+"Accent color" = "포인트 색";
+"Theme color" = "테마 색";
+"Other color…" = "다른 색…";
+"My picture" = "내 그림";
+"Each theme keeps its own picture, shown next to the name and when the list is empty. It stays on this computer." = "테마마다 따로 기억해 이름 옆과 목록이 비었을 때 보입니다. 이 컴퓨터에만 저장됩니다.";
+"Choose a picture…" = "그림 고르기…";
+"Change…" = "바꾸기…";
+"Choose a picture" = "그림 고르기";
+"Pictures" = "그림";
+"Remove" = "지우기";

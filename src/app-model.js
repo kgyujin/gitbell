@@ -37,6 +37,9 @@ const URLS = Object.freeze({
   releases: 'https://github.com/kgyujin/gitbell/releases/latest',
 });
 
+/** 화면 테마. 색은 renderer/themes.js에 있다. 'default' 말고는 치이카와 캐릭터의 색을 딴 테마다. */
+const THEMES = ['default', 'chiikawa', 'hachiware', 'usagi', 'momonga', 'kurimanju', 'rakko', 'shisa', 'furuhonya'];
+
 function defaultSettings() {
   return {
     refreshMinutes: 1,
@@ -49,6 +52,10 @@ function defaultSettings() {
     notifiedUpdate: null,
     /** 목록 밀도: 'comfortable'(넉넉하게) | 'compact'(촘촘하게). */
     density: 'comfortable',
+    /** 화면 테마(THEMES). 색만 바꾼다. */
+    theme: 'default',
+    /** 사용자가 고른 포인트 색('#rrggbb'). null이면 테마의 색. */
+    accent: null,
     /** 트레이 숫자가 세는 것: 'all'(모든 안 읽음) | 'needsMe'(나를 기다리는 일). */
     badgeCount: 'all',
     globalShortcut: DEFAULT_SHORTCUT,
@@ -105,6 +112,8 @@ function normalizeSettings(saved) {
     },
     notifiedUpdate: typeof value.notifiedUpdate === 'string' ? value.notifiedUpdate : null,
     density: oneOf(value.density, ['comfortable', 'compact'], defaults.density),
+    theme: oneOf(value.theme, THEMES, defaults.theme),
+    accent: typeof value.accent === 'string' && /^#[0-9a-f]{6}$/i.test(value.accent) ? value.accent.toLowerCase() : null,
     badgeCount: oneOf(value.badgeCount, ['all', 'needsMe'], defaults.badgeCount),
     globalShortcut: normalizeShortcut(value.globalShortcut),
     pinnedCollapsed: value.pinnedCollapsed === true,
@@ -730,13 +739,27 @@ class AppModel {
     return Object.keys(current).every((key) => current[key] === view.query[key]) && this.search.trim() === view.search;
   }
 
-  /** 목록·트레이 표시 설정(밀도, 트레이 숫자, 전역 단축키, '나를 기다리는 일' 접기). */
+  /** 목록·트레이 표시 설정(밀도, 테마·포인트 색, 트레이 숫자, 전역 단축키, '나를 기다리는 일' 접기). */
   setOptions(patch) {
-    const allowed = ['density', 'badgeCount', 'globalShortcut', 'pinnedCollapsed'];
+    const allowed = ['density', 'badgeCount', 'globalShortcut', 'pinnedCollapsed', 'theme', 'accent'];
     const picked = Object.fromEntries(Object.entries(patch || {}).filter(([key]) => allowed.includes(key)));
     this.settings = normalizeSettings({ ...this.settings, ...picked });
     this.saveSettings();
     this.emit();
+  }
+
+  /** 테마에 띄울 내 그림(data: 주소, 없으면 null). 테마마다 하나씩. 파일을 고르고 저장하는 것은 main이 한다. */
+  setThemeImage(theme, dataURL) {
+    if (!THEMES.includes(theme)) return;
+    this.themeImages = { ...this.themeImages };
+    if (typeof dataURL === 'string' && dataURL.startsWith('data:image/')) this.themeImages[theme] = dataURL;
+    else delete this.themeImages[theme];
+    this.emit();
+  }
+
+  /** 지금 고른 테마(내 그림을 저장할 자리). */
+  currentTheme() {
+    return this.settings.theme;
   }
 
   /** 패널을 열었다: 지난번에 닫은 시각을 '마지막으로 본 때'로 잡는다. */
@@ -1117,6 +1140,10 @@ class AppModel {
         showsCountInTray: this.settings.showsCountInTray,
         notificationPrefs: prefs,
         density: this.settings.density,
+        theme: this.settings.theme,
+        accent: this.settings.accent,
+        /** 지금 테마에 사용자가 고른 그림(data: 주소). 테마마다 따로 기억한다. main이 데이터 폴더에 저장하고 넘겨준다. */
+        themeImage: (this.themeImages && this.themeImages[this.settings.theme]) || null,
         badgeCount: this.settings.badgeCount,
         globalShortcut: this.settings.globalShortcut,
         /** main이 단축키를 등록하지 못했으면(다른 앱이 이미 씀) 설정에 알린다. */
@@ -1136,4 +1163,4 @@ class AppModel {
   }
 }
 
-module.exports = { AppModel, defaultSettings, normalizeSettings, REFRESH_CHOICES, URLS, DEFAULT_SHORTCUT };
+module.exports = { AppModel, defaultSettings, normalizeSettings, REFRESH_CHOICES, URLS, DEFAULT_SHORTCUT, THEMES };

@@ -7,13 +7,14 @@
 //   --show   시작하자마자 패널을 연다
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 const {
   app, BrowserWindow, Tray, Menu, Notification, nativeImage, nativeTheme, ipcMain, shell, clipboard, safeStorage,
-  screen, systemPreferences, powerMonitor, net, globalShortcut,
+  screen, systemPreferences, powerMonitor, net, globalShortcut, dialog,
 } = require('electron');
 
-const { AppModel, URLS } = require('./app-model');
+const { AppModel, URLS, THEMES } = require('./app-model');
 const { createL10n, prefersKorean } = require('./l10n');
 const { createFileStore, createMemoryStore } = require('./file-store');
 const { createTokenStore } = require('./token-store');
@@ -107,6 +108,10 @@ let panel;
 let tray;
 let lastHiddenAt = 0;
 let quitting = false;
+/** 파일 고르기 창을 띄운 동안에는 패널이 초점을 잃어도(blur) 닫지 않는다. */
+let pickingFile = false;
+/** 테마마다 고른 내 그림을 저장하는 폴더(데이터 폴더). 데모는 저장하지 않는다. */
+let themeImageDir = null;
 /** 끝내기 전에 GitHub 읽음 표시를 보냈는지(before-quit). */
 let readsFlushed = false;
 let lastTrayKey = '';
@@ -151,6 +156,10 @@ function start() {
     isOnline: () => net.isOnline(),
   });
   if (isDemo) model.loadDemo(demoState());
+  else {
+    themeImageDir = dataDir;
+    for (const theme of THEMES) model.setThemeImage(theme, readThemeImage(theme));
+  }
 
   // 기본 메뉴의 Ctrl+W(창 닫기) 같은 단축키가 패널에 걸리지 않게 메뉴를 없앤다.
   // macOS는 메뉴가 없으면 토큰 칸에서 ⌘V(붙여넣기)·⌘C·⌘A도 듣지 않아 편집 메뉴만 둔다(메뉴 막대 앱이라 보이지 않는다).
@@ -208,7 +217,7 @@ function createPanel() {
   panel.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   panel.webContents.on('will-navigate', (event) => event.preventDefault());
   panel.on('blur', () => {
-    if (!panel.webContents.isDevToolsOpened()) hidePanel();
+    if (!pickingFile && !panel.webContents.isDevToolsOpened()) hidePanel();
   });
   // Alt+F4 등으로 닫아도 창을 없애지 않고 숨긴다. 끝낼 때(before-quit)만 실제로 닫는다.
   panel.on('close', (event) => {
@@ -521,6 +530,58 @@ async function fetchLatestVersion() {
   return typeof body.tag_name === 'string' ? body.tag_name.replace(/^v/, '') : null;
 }
 
+// MARK: 테마 그림
+
+/** 그림이 패널에서 차지하는 가장 큰 크기(2배 화면용 픽셀). 크게 고른 사진도 이만큼 줄여 저장한다. */
+const THEME_IMAGE_MAX = 256;
+
+const themeImageFile = (theme) => (themeImageDir ? path.join(themeImageDir, `theme-image-${theme}.png`) : null);
+
+function readThemeImage(theme) {
+  const file = themeImageFile(theme);
+  if (!file || !fs.existsSync(file)) return null;
+  const image = nativeImage.createFromPath(file);
+  return image.isEmpty() ? null : image.toDataURL();
+}
+
+/**
+ * 사용자가 고른 그림을 줄여 지금 테마의 그림으로 데이터 폴더에 PNG로 저장하고 화면에 보낸다.
+ * 테마마다 따로 기억해 테마를 바꾸면 그 테마의 그림이 나온다. 앱에 그림을 넣거나 인터넷에서 받아 오지 않는다(남의 저작물).
+ */
+async function pickThemeImage() {
+  const theme = model.currentTheme();
+  pickingFile = true;
+  let result;
+  try {
+    result = await dialog.showOpenDialog(panel, {
+      title: l10n.t('Choose a picture'),
+      properties: ['openFile'],
+      filters: [{ name: l10n.t('Pictures'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }],
+    });
+  } finally {
+    pickingFile = false;
+    if (panel.isVisible()) panel.focus();
+  }
+  if (result.canceled || !result.filePaths[0]) return;
+  let image = nativeImage.createFromPath(result.filePaths[0]);
+  if (image.isEmpty()) return;
+  const { width, height } = image.getSize();
+  const scale = Math.min(1, THEME_IMAGE_MAX / Math.max(width, height));
+  if (scale < 1) image = image.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'best' });
+  const file = themeImageFile(theme);
+  if (file) {
+    try { fs.writeFileSync(file, image.toPNG()); } catch (error) { console.error('GitBell: could not save picture', error); }
+  }
+  model.setThemeImage(theme, image.toDataURL());
+}
+
+function removeThemeImage() {
+  const theme = model.currentTheme();
+  const file = themeImageFile(theme);
+  if (file) fs.rmSync(file, { force: true });
+  model.setThemeImage(theme, null);
+}
+
 // MARK: 화면과 주고받기
 
 /** 화면이 부를 수 있는 동작. 이름으로만 부르고, 주소 같은 값은 앱이 정한다. */
@@ -559,6 +620,8 @@ function registerIPC() {
     applyView: (id) => model.applyView(id),
     deleteView: (id) => model.deleteView(id),
     setOptions: (patch) => model.setOptions(patch),
+    pickThemeImage: () => pickThemeImage(),
+    removeThemeImage: () => removeThemeImage(),
     sendTestNotification: () => model.sendTestNotification(),
     openUpdate: () => model.openUpdate(),
     networkOnline: () => model.networkOnline(),
