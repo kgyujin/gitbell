@@ -591,14 +591,17 @@ function appearanceSettings(s) {
   const pictures = switchRow({ symbol: 'image', title: t('Pictures by situation'), subtitle: t('GitBell’s cat changes its face. You can use your own picture instead.'),
     on: s.showsPictures, action: 'setOptions', args: [{ showsPictures: !s.showsPictures }] })
     + (s.showsPictures ? `<div class="picture-list">${SITUATIONS.map(([situation, label, face]) => {
-      const mine = Boolean(s.pictures[situation]);
+      const mine = s.customPictures.includes(situation);
+      const fromFolder = !mine && Boolean(s.pictures[situation]);
       return `<div class="picture-row">${situationPicture(situation, 'picture-preview')}
-        <span class="row-label"><span>${esc(t(label))}</span><span class="subtitle">${esc(t(mine ? 'My picture' : face))}</span></span>
+        <span class="row-label"><span>${esc(t(label))}</span><span class="subtitle">${esc(t(mine ? 'My picture' : fromFolder ? 'From pictures folder' : face))}</span></span>
         ${mine ? `<button type="button" class="pill" aria-label="${esc(`${t(label)}: ${t('Remove')}`)}" ${actionAttrs('removeThemeImage', situation)}>${esc(t('Remove'))}</button>` : ''}
         <button type="button" class="pill" aria-label="${esc(`${t(label)}: ${t('Choose a picture…')}`)}" ${actionAttrs('pickThemeImage', situation)}>${esc(t(mine ? 'Change…' : 'Choose…'))}</button></div>`;
     }).join('')}
-    <div class="picture-import"><button type="button" class="pill with-icon" ${actionAttrs('importThemeImages')}>${icon('folder')}${esc(t('Import from folder…'))}</button>
-      <span class="subtitle">${esc(t('Name files as new, busy, problem, rest, paused — or in Korean.'))}</span></div></div>` : '');
+    <div class="picture-folder">${icon('folder', 'row-icon secondary')}
+      <span class="row-label"><span>${esc(t('Pictures folder'))}</span><span class="subtitle"${s.picturesFolder ? ` title="${esc(s.picturesFolder)}"` : ''}>${esc(s.picturesFolder ? s.picturesFolder.split(/[\\/]/).filter(Boolean).pop() || s.picturesFolder : t('Name files after a character, like chiikawa-busy.png or chiikawa.png.'))}</span></span>
+      ${s.picturesFolder ? `<button type="button" class="pill" aria-label="${esc(`${t('Pictures folder')}: ${t('Remove')}`)}" ${actionAttrs('clearPicturesFolder')}>${esc(t('Remove'))}</button>` : ''}
+      <button type="button" class="pill" aria-label="${esc(t('Choose a folder with pictures'))}" ${actionAttrs('choosePicturesFolder')}>${esc(t(s.picturesFolder ? 'Change…' : 'Choose…'))}</button></div></div>` : '');
   return [themes, DIVIDER, accent, DIVIDER, pictures].join('');
 }
 

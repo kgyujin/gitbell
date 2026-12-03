@@ -643,8 +643,9 @@ code {
 .picture-list { display: grid; gap: 4px; padding: 2px 0 6px 24px; }
 .picture-row { display: flex; align-items: center; gap: 8px; min-height: var(--control-lg); }
 .picture-preview { width: 32px; height: 32px; }
-.picture-import { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 6px; }
-.picture-import .subtitle { font-size: 10px; color: var(--tertiary); }
+.picture-folder { display: flex; align-items: center; gap: 8px; min-height: var(--control-lg); padding-top: 4px; border-top: 1px solid var(--border); }
+.picture-folder .row-icon { width: 32px; }
+.picture-folder .subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .hidden-repo { display: flex; align-items: center; padding: 2px 0 2px 24px; font-size: 11px; }
 .hidden-repo span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

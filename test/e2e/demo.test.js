@@ -533,6 +533,35 @@ test('설정: 테마·포인트 색·상황별 그림', async (t) => {
   await window.waitForSelector('.picture-row', { state: 'detached' });
   await window.getByRole('switch', { name: /상황별 그림/ }).click();
   await window.waitForSelector('.picture-row');
+
+  // 기본 그림 폴더: 캐릭터 이름으로 지은 그림이 그 테마의 기본 그림이 되고, 칸마다 고른 내 그림이 먼저다.
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'gitbell-pictures-'));
+  const sample = path.join(__dirname, '..', '..', 'assets', 'icon.png');
+  fs.copyFileSync(sample, path.join(folder, '우사기-바쁨.png'));
+  fs.copyFileSync(sample, path.join(folder, 'usagi.png'));
+  fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a picture');
+  const pictureCount = (count) => window.waitForFunction((n) => document.querySelectorAll('.picture-row img').length === n, count);
+  await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, folder);
+  await window.getByRole('button', { name: '그림이 든 폴더 고르기' }).click();
+  await pictureCount(5);
+  assert.equal(await mascots(), 0);
+  assert.equal(await window.locator('.picture-row .subtitle', { hasText: /^기본 그림$/ }).count(), 4);
+  assert.equal(await window.locator('.picture-row .subtitle', { hasText: /^내 그림$/ }).count(), 1);
+  assert.equal(await window.locator('.picture-folder .subtitle').textContent(), path.basename(folder));
+  // 폴더에 그림을 더하면 다시 읽는다.
+  await window.getByRole('radio', { name: '치이카와' }).click();
+  await pictureCount(0);
+  fs.copyFileSync(sample, path.join(folder, '치이카와.png'));
+  await pictureCount(5);
+  await window.getByRole('radio', { name: '우사기' }).click();
+  await pictureCount(5);
+  // 폴더를 지우면 칸마다 고른 내 그림만 남는다.
+  await window.getByRole('button', { name: '기본 그림 폴더: 지우기' }).click();
+  await pictureCount(1);
+  assert.equal(await mascots(), 4);
   await window.click('.settings-header button');
   await window.waitForSelector('#settings', { state: 'hidden' });
   // 머리줄: 로고 자리에 상황 그림, 이름 아래 테마 이름.

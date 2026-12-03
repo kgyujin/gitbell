@@ -7,6 +7,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { AppModel, normalizeSettings, THEMES, SITUATIONS } = require('../../src/app-model');
+const { createMemoryStore } = require('../../src/file-store');
+const { createL10n } = require('../../src/l10n');
 
 test('테마 설정: 모르는 테마·잘못된 색은 기본값으로, 색은 소문자로', () => {
   assert.equal(normalizeSettings({}).theme, 'default');
@@ -34,6 +36,45 @@ test('상황별 그림: 테마·상황마다 따로 기억하고, 모르는 상�
   });
   set('usagi', 'new', null);
   assert.deepEqual(model.themeImages.usagi, { busy: 'data:image/png;base64,BBBB' });
+});
+
+test('기본 그림 폴더: 경로를 기억하고, 칸마다 고른 내 그림이 폴더 그림보다 먼저다', () => {
+  assert.equal(normalizeSettings({}).picturesFolder, null);
+  assert.equal(normalizeSettings({ picturesFolder: '/Users/me/Pictures/gitbell' }).picturesFolder, '/Users/me/Pictures/gitbell');
+  assert.equal(normalizeSettings({ picturesFolder: '' }).picturesFolder, null);
+  assert.equal(normalizeSettings({ picturesFolder: 3 }).picturesFolder, null);
+
+  const model = new AppModel({
+    store: createMemoryStore(),
+    tokens: { resolve: async () => null },
+    createAPI: () => ({}),
+    notifier: {},
+    system: { getLaunchAtLogin: () => false },
+    l10n: createL10n({ korean: false }),
+    version: '0.0.0',
+  });
+  model.setOptions({ theme: 'usagi' });
+  model.setPicturesFolder('/p');
+  model.setFolderImages({
+    usagi: { new: 'data:image/png;base64,FOLDER1', busy: 'data:image/png;base64,FOLDER2', unknown: 'data:image/png;base64,X' },
+    nobody: { new: 'data:image/png;base64,X' },
+    chiikawa: { rest: 'https://example.com/a.png' },
+  });
+  assert.deepEqual(model.folderImages, { usagi: { new: 'data:image/png;base64,FOLDER1', busy: 'data:image/png;base64,FOLDER2' } });
+  model.setThemeImage('usagi', 'busy', 'data:image/png;base64,MINE');
+
+  let settings = model.viewModel().settings;
+  assert.deepEqual(settings.pictures, { new: 'data:image/png;base64,FOLDER1', busy: 'data:image/png;base64,MINE' });
+  assert.deepEqual(settings.customPictures, ['busy']);
+  assert.equal(settings.picturesFolder, '/p');
+
+  // 내 그림을 지우면 폴더 그림으로 돌아가고, 폴더를 지우면 경로도 잊는다.
+  model.setThemeImage('usagi', 'busy', null);
+  model.setPicturesFolder(null);
+  settings = model.viewModel().settings;
+  assert.equal(settings.pictures.busy, 'data:image/png;base64,FOLDER2');
+  assert.deepEqual(settings.customPictures, []);
+  assert.equal(settings.picturesFolder, null);
 });
 
 test('테마 색: 화면의 테마 목록이 설정과 같고, 글자 대비를 맞춘다', () => {

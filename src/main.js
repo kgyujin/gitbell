@@ -161,6 +161,8 @@ function start() {
     for (const theme of THEMES) {
       for (const situation of SITUATIONS) model.setThemeImage(theme, situation, readThemeImage(theme, situation));
     }
+    loadPicturesFolder();
+    watchPicturesFolder();
   }
 
   // 기본 메뉴의 Ctrl+W(창 닫기) 같은 단축키가 패널에 걸리지 않게 메뉴를 없앤다.
@@ -587,14 +589,63 @@ function removeThemeImage(situation) {
   model.setThemeImage(theme, situation, null);
 }
 
-const { parseImageFilename } = require('./image-import');
+const { parseCharacterFilename } = require('./image-import');
+
+/** 기본 그림 폴더를 지켜보는 것. 폴더를 바꾸거나 지우면 닫는다. */
+let picturesWatcher = null;
+let picturesReloadTimer = null;
+
+/** 그림 파일을 THEME_IMAGE_MAX에 맞게 줄여 data: 주소로. 읽지 못하면 null. */
+function readScaledImage(file) {
+  let image = nativeImage.createFromPath(file);
+  if (image.isEmpty()) return null;
+  const { width, height } = image.getSize();
+  const scale = Math.min(1, THEME_IMAGE_MAX / Math.max(width, height));
+  if (scale < 1) image = image.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'best' });
+  return image.toDataURL();
+}
 
 /**
- * 폴더에서 그림을 한꺼번에 가져온다. 파일 이름이 상황·테마에 맞으면 그 자리에 넣는다.
- * 이름 규칙: {상황}.png → 지금 테마에, {테마}-{상황}.png → 그 테마에.
- * 한글 이름도 된다: 새알림.png, 치이카와-바쁨.jpg.
+ * 기본 그림 폴더를 읽어 캐릭터 테마별 기본 그림으로 넘긴다. 데이터 폴더에 복사하지 않고 켤 때마다 다시 읽는다.
+ * {캐릭터}-{상황}.png는 그 상황에, {캐릭터}.png는 그 캐릭터의 나머지 상황에 쓴다.
  */
-async function importThemeImages() {
+function loadPicturesFolder() {
+  const folder = model.settings.picturesFolder;
+  const images = {};
+  let files = [];
+  if (folder) {
+    try { files = fs.readdirSync(folder).sort(); } catch { files = []; }
+  }
+  const parsed = files.map((name) => ({ name, ...parseCharacterFilename(name) })).filter((entry) => entry.theme);
+  // 상황을 적은 파일이 캐릭터 이름만 적은 파일보다 먼저다.
+  for (const entry of [...parsed.filter((e) => e.situation), ...parsed.filter((e) => !e.situation)]) {
+    const pictures = images[entry.theme] || (images[entry.theme] = {});
+    const situations = entry.situation ? [entry.situation] : SITUATIONS.filter((situation) => !pictures[situation]);
+    if (situations.every((situation) => pictures[situation])) continue;
+    const dataURL = readScaledImage(path.join(folder, entry.name));
+    if (!dataURL) continue;
+    for (const situation of situations) if (!pictures[situation]) pictures[situation] = dataURL;
+  }
+  model.setFolderImages(images);
+}
+
+function watchPicturesFolder() {
+  if (picturesWatcher) picturesWatcher.close();
+  picturesWatcher = null;
+  const folder = model.settings.picturesFolder;
+  if (!folder) return;
+  try {
+    picturesWatcher = fs.watch(folder, () => {
+      clearTimeout(picturesReloadTimer);
+      picturesReloadTimer = setTimeout(loadPicturesFolder, 300);
+    });
+    picturesWatcher.on('error', () => {});
+  } catch {
+    picturesWatcher = null;
+  }
+}
+
+async function choosePicturesFolder() {
   pickingFile = true;
   let result;
   try {
@@ -607,24 +658,15 @@ async function importThemeImages() {
     if (panel.isVisible()) panel.focus();
   }
   if (result.canceled || !result.filePaths[0]) return;
-  const dir = result.filePaths[0];
-  let files;
-  try { files = fs.readdirSync(dir); } catch { return; }
-  const currentTheme = model.currentTheme();
-  for (const name of files) {
-    const parsed = parseImageFilename(name, currentTheme);
-    if (!parsed) continue;
-    let image = nativeImage.createFromPath(path.join(dir, name));
-    if (image.isEmpty()) continue;
-    const { width, height } = image.getSize();
-    const scale = Math.min(1, THEME_IMAGE_MAX / Math.max(width, height));
-    if (scale < 1) image = image.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'best' });
-    const file = themeImageFile(parsed.theme, parsed.situation);
-    if (file) {
-      try { fs.writeFileSync(file, image.toPNG()); } catch { continue; }
-    }
-    model.setThemeImage(parsed.theme, parsed.situation, image.toDataURL());
-  }
+  model.setPicturesFolder(result.filePaths[0]);
+  loadPicturesFolder();
+  watchPicturesFolder();
+}
+
+function clearPicturesFolder() {
+  model.setPicturesFolder(null);
+  loadPicturesFolder();
+  watchPicturesFolder();
 }
 
 // MARK: 화면과 주고받기
@@ -667,7 +709,8 @@ function registerIPC() {
     setOptions: (patch) => model.setOptions(patch),
     pickThemeImage: (situation) => pickThemeImage(situation),
     removeThemeImage: (situation) => removeThemeImage(situation),
-    importThemeImages: () => importThemeImages(),
+    choosePicturesFolder: () => choosePicturesFolder(),
+    clearPicturesFolder: () => clearPicturesFolder(),
     sendTestNotification: () => model.sendTestNotification(),
     openUpdate: () => model.openUpdate(),
     networkOnline: () => model.networkOnline(),

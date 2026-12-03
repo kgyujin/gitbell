@@ -60,6 +60,8 @@ function defaultSettings() {
     accent: null,
     /** 캐릭터 테마에서 상황마다 그림을 보인다. */
     showsPictures: true,
+    /** 캐릭터 테마의 기본 그림을 읽는 내 컴퓨터의 폴더(절대 경로). null이면 없음. */
+    picturesFolder: null,
     /** 트레이 숫자가 세는 것: 'all'(모든 안 읽음) | 'needsMe'(나를 기다리는 일). */
     badgeCount: 'all',
     globalShortcut: DEFAULT_SHORTCUT,
@@ -119,6 +121,7 @@ function normalizeSettings(saved) {
     theme: oneOf(value.theme, THEMES, defaults.theme),
     accent: typeof value.accent === 'string' && /^#[0-9a-f]{6}$/i.test(value.accent) ? value.accent.toLowerCase() : null,
     showsPictures: value.showsPictures !== false,
+    picturesFolder: typeof value.picturesFolder === 'string' && value.picturesFolder ? value.picturesFolder : null,
     badgeCount: oneOf(value.badgeCount, ['all', 'needsMe'], defaults.badgeCount),
     globalShortcut: normalizeShortcut(value.globalShortcut),
     pinnedCollapsed: value.pinnedCollapsed === true,
@@ -763,6 +766,27 @@ class AppModel {
     this.emit();
   }
 
+  /** 기본 그림 폴더. 폴더를 고르고 읽는 것은 main이 한다. */
+  setPicturesFolder(folder) {
+    this.settings = normalizeSettings({ ...this.settings, picturesFolder: folder });
+    this.saveSettings();
+    this.emit();
+  }
+
+  /** 기본 그림 폴더에서 읽은 그림 {테마: {상황: data: 주소}}. 칸마다 고른 내 그림이 이보다 먼저다. */
+  setFolderImages(images) {
+    const folderImages = {};
+    for (const [theme, pictures] of Object.entries(images || {})) {
+      if (!THEMES.includes(theme)) continue;
+      for (const [situation, dataURL] of Object.entries(pictures || {})) {
+        if (!SITUATIONS.includes(situation) || typeof dataURL !== 'string' || !dataURL.startsWith('data:image/')) continue;
+        folderImages[theme] = { ...folderImages[theme], [situation]: dataURL };
+      }
+    }
+    this.folderImages = folderImages;
+    this.emit();
+  }
+
   /** 지금 고른 테마(내 그림을 저장할 자리). */
   currentTheme() {
     return this.settings.theme;
@@ -1149,8 +1173,11 @@ class AppModel {
         theme: this.settings.theme,
         accent: this.settings.accent,
         showsPictures: this.settings.showsPictures,
-        /** 지금 테마에서 상황마다 사용자가 고른 그림(data: 주소). main이 데이터 폴더에 저장하고 넘겨준다. */
-        pictures: { ...(this.themeImages && this.themeImages[this.settings.theme]) },
+        /** 지금 테마에서 상황마다 보일 그림(data: 주소). 칸마다 고른 내 그림, 없으면 기본 그림 폴더의 그림. */
+        pictures: { ...(this.folderImages && this.folderImages[this.settings.theme]), ...(this.themeImages && this.themeImages[this.settings.theme]) },
+        /** 칸마다 고른 내 그림이 있는 상황. */
+        customPictures: Object.keys((this.themeImages && this.themeImages[this.settings.theme]) || {}),
+        picturesFolder: this.settings.picturesFolder,
         badgeCount: this.settings.badgeCount,
         globalShortcut: this.settings.globalShortcut,
         /** main이 단축키를 등록하지 못했으면(다른 앱이 이미 씀) 설정에 알린다. */

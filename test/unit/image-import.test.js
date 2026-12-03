@@ -1,68 +1,31 @@
-// 폴더 가져오기: 파일 이름 → (테마, 상황) 해석.
+// 기본 그림 폴더: 파일 이름 → (캐릭터 테마, 상황) 해석.
 'use strict';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseImageFilename, SITUATION_ALIASES, THEME_ALIASES } = require('../../src/image-import');
+const { parseCharacterFilename } = require('../../src/image-import');
 
-test('영어 상황 이름 → 현재 테마에 매핑', () => {
-  assert.deepEqual(parseImageFilename('new.png', 'chiikawa'), { theme: 'chiikawa', situation: 'new' });
-  assert.deepEqual(parseImageFilename('busy.jpg', 'default'), { theme: 'default', situation: 'busy' });
-  assert.deepEqual(parseImageFilename('problem.gif', 'usagi'), { theme: 'usagi', situation: 'problem' });
-  assert.deepEqual(parseImageFilename('rest.webp', 'shisa'), { theme: 'shisa', situation: 'rest' });
-  assert.deepEqual(parseImageFilename('paused.jpeg', 'rakko'), { theme: 'rakko', situation: 'paused' });
+test('캐릭터-상황 이름(영어·한글·섞어서)은 그 상황에', () => {
+  assert.deepEqual(parseCharacterFilename('chiikawa-new.png'), { theme: 'chiikawa', situation: 'new' });
+  assert.deepEqual(parseCharacterFilename('치이카와-바쁨.jpg'), { theme: 'chiikawa', situation: 'busy' });
+  assert.deepEqual(parseCharacterFilename('우사기-problem.webp'), { theme: 'usagi', situation: 'problem' });
+  assert.deepEqual(parseCharacterFilename('rakko-쉬기.gif'), { theme: 'rakko', situation: 'rest' });
+  assert.deepEqual(parseCharacterFilename('후루혼야-멈춤.jpeg'), { theme: 'furuhonya', situation: 'paused' });
 });
 
-test('한글 상황 이름 → 현재 테마에 매핑', () => {
-  assert.deepEqual(parseImageFilename('새알림.png', 'chiikawa'), { theme: 'chiikawa', situation: 'new' });
-  assert.deepEqual(parseImageFilename('바쁨.jpg', 'default'), { theme: 'default', situation: 'busy' });
-  assert.deepEqual(parseImageFilename('문제.gif', 'usagi'), { theme: 'usagi', situation: 'problem' });
-  assert.deepEqual(parseImageFilename('쉬기.webp', 'shisa'), { theme: 'shisa', situation: 'rest' });
-  assert.deepEqual(parseImageFilename('멈춤.jpeg', 'rakko'), { theme: 'rakko', situation: 'paused' });
+test('캐릭터 이름만 있으면 그 캐릭터의 모든 상황에', () => {
+  assert.deepEqual(parseCharacterFilename('hachiware.png'), { theme: 'hachiware', situation: null });
+  assert.deepEqual(parseCharacterFilename('모몽가.png'), { theme: 'momonga', situation: null });
 });
 
-test('테마-상황 형식(영어)', () => {
-  assert.deepEqual(parseImageFilename('chiikawa-new.png', 'default'), { theme: 'chiikawa', situation: 'new' });
-  assert.deepEqual(parseImageFilename('usagi-busy.jpg', 'default'), { theme: 'usagi', situation: 'busy' });
-  assert.deepEqual(parseImageFilename('rakko-rest.webp', 'chiikawa'), { theme: 'rakko', situation: 'rest' });
+test('대소문자는 가리지 않는다', () => {
+  assert.deepEqual(parseCharacterFilename('Chiikawa-Busy.PNG'), { theme: 'chiikawa', situation: 'busy' });
+  assert.deepEqual(parseCharacterFilename('SHISA.JPG'), { theme: 'shisa', situation: null });
 });
 
-test('테마-상황 형식(한글)', () => {
-  assert.deepEqual(parseImageFilename('치이카와-새알림.png', 'default'), { theme: 'chiikawa', situation: 'new' });
-  assert.deepEqual(parseImageFilename('우사기-바쁨.jpg', 'default'), { theme: 'usagi', situation: 'busy' });
-  assert.deepEqual(parseImageFilename('랏코-쉬기.webp', 'chiikawa'), { theme: 'rakko', situation: 'rest' });
-});
-
-test('테마-상황 혼합(영+한, 한+영)', () => {
-  assert.deepEqual(parseImageFilename('chiikawa-새알림.png', 'default'), { theme: 'chiikawa', situation: 'new' });
-  assert.deepEqual(parseImageFilename('치이카와-busy.png', 'default'), { theme: 'chiikawa', situation: 'busy' });
-});
-
-test('대소문자 무시', () => {
-  assert.deepEqual(parseImageFilename('NEW.PNG', 'default'), { theme: 'default', situation: 'new' });
-  assert.deepEqual(parseImageFilename('Chiikawa-Busy.JPG', 'default'), { theme: 'chiikawa', situation: 'busy' });
-});
-
-test('지원하지 않는 확장자 → null', () => {
-  assert.equal(parseImageFilename('new.svg', 'default'), null);
-  assert.equal(parseImageFilename('busy.txt', 'default'), null);
-  assert.equal(parseImageFilename('rest.bmp', 'default'), null);
-});
-
-test('잘못된 이름 → null', () => {
-  assert.equal(parseImageFilename('.png', 'default'), null);
-  assert.equal(parseImageFilename('hello.png', 'default'), null);
-  assert.equal(parseImageFilename('unknown-new.png', 'default'), null);
-  assert.equal(parseImageFilename('chiikawa-hello.png', 'default'), null);
-  assert.equal(parseImageFilename('no-extension', 'default'), null);
-});
-
-test('SITUATION_ALIASES가 모든 상황 포함', () => {
-  for (const s of ['new', 'busy', 'problem', 'rest', 'paused']) assert.equal(SITUATION_ALIASES[s], s);
-});
-
-test('THEME_ALIASES가 모든 테마 포함', () => {
-  for (const t of ['default', 'chiikawa', 'hachiware', 'usagi', 'momonga', 'kurimanju', 'rakko', 'shisa', 'furuhonya']) {
-    assert.equal(THEME_ALIASES[t], t);
+test('캐릭터가 아닌 이름, 모르는 상황, 그림이 아닌 파일은 건너뛴다', () => {
+  for (const name of ['new.png', '바쁨.png', 'default.png', 'default-new.png', 'unknown-new.png',
+    'chiikawa-hello.png', 'chiikawa.svg', 'chiikawa-new.txt', '.png', 'chiikawa', '-new.png']) {
+    assert.equal(parseCharacterFilename(name), null, name);
   }
 });
