@@ -161,7 +161,8 @@ test('데모 패널: 한국어와 어두운 테마', async (t) => {
   assert.ok(await window.getByText('나를 기다리는 일').isVisible());
   assert.ok(await window.getByRole('button', { name: '전체', exact: true }).isVisible());
   assert.ok(await window.getByText('승인', { exact: true }).isVisible());
-  assert.ok(await window.getByText('커밋 3개 push').isVisible());
+  // Ubuntu CI에서만 가끔 바로 보이지 않았다(로컬 재현 안 됨). 잠깐 기다리고, 그래도 없으면 찾은 과정이 오류에 남는다.
+  await window.getByText('커밋 3개 push').waitFor({ state: 'visible', timeout: 5000 });
   await screenshot(window, 'demo-ko-dark');
   await window.keyboard.press('ControlOrMeta+,');
   await window.waitForSelector('#settings:not([hidden])');
