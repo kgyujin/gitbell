@@ -137,6 +137,15 @@ test('데모 패널: 트레이 아이콘을 그린다', async (t) => {
     assert.match(x2, /^data:image\/png;base64,/);
   }
   assert.notEqual(images[0].x2, images[1].x2);
+  // macOS 메뉴 막대(template)는 18pt, 그 밖의 트레이는 16px로 그린다(2배 그림은 두 배).
+  const sizes = await window.evaluate(() => {
+    const size = (url) => new Promise((resolve) => { const image = new Image(); image.onload = () => resolve(image.width); image.src = url; });
+    const canvas = document.querySelector('#trayCanvas');
+    const mac = drawTrayIcons(canvas, { unread: 0, showsCount: true, hasProblem: false, dark: false, template: true });
+    const other = drawTrayIcons(canvas, { unread: 0, showsCount: true, hasProblem: false, dark: false });
+    return Promise.all([mac.x1, mac.x2, other.x1, other.x2].map(size));
+  });
+  assert.deepEqual(sizes, [18, 36, 16, 32]);
 });
 
 test('데모 패널: 창을 닫아도(Alt+F4) 없어지지 않고 숨는다', async (t) => {
