@@ -32,7 +32,7 @@ test('리뷰: 바뀐 PR 여러 개를 GraphQL 한 번으로 읽고 REST 모양�
     html_url: 'https://github.com/o/r/pull/1#pullrequestreview-11', user: { login: 'amy', avatar_url: 'https://avatars/amy' },
   });
   assert.equal(reviews[1][1].user.login, 'helper[bot]', 'GraphQL의 봇 로그인에 REST처럼 [bot]을 붙인다');
-  assert.deepEqual(reviews[2], [], '읽지 못한 PR은 리뷰 없음');
+  assert.equal(Object.hasOwn(reviews, 2), false, '읽지 못한 PR은 결과에서 뺀다(리뷰 없음으로 기억하지 않게)');
   assert.deepEqual(await Poller.reviewsFor(api, 'o/r', [], DEFAULT_CONFIG), {}, '바뀐 PR이 없으면 묻지 않는다');
 });
 
@@ -80,8 +80,9 @@ function cachedAPI(world) {
     const headers = new Map();
     if (options.method === 'POST') {
       world.graphql += 1;
-      const pull = { reviews: { nodes: world.reviews } };
-      return { status: 200, headers, text: async () => JSON.stringify({ data: { repository: { p1: pull } } }) };
+      const pull = world.reviews ? { reviews: { nodes: world.reviews } } : null;
+      const errors = world.reviews ? undefined : [{ message: 'Something went wrong while executing your query.' }];
+      return { status: 200, headers, text: async () => JSON.stringify({ data: { repository: { p1: pull } }, errors }) };
     }
     world.sizes[u.pathname] = 0;
     const body = u.pathname.endsWith('/pulls') ? world.pulls : [];
@@ -122,4 +123,22 @@ test('리뷰: PR이 그대로면(updated_at이 같으면) 다음 확인에서 �
   assert.deepEqual(Object.keys(third.pulls[0]).sort(),
     ['closed_at', 'created_at', 'head', 'html_url', 'merge_commit_sha', 'merged_at', 'number', 'title', 'updated_at', 'user']);
   assert.deepEqual(third.pulls[0].head, { ref: 'b', repo: { full_name: 'o/r' } });
+});
+
+test('리뷰: GraphQL이 PR 하나를 오류로 비워 보내면 기억하지 않고 다음 확인에서 다시 읽는다', async () => {
+  const world = {
+    graphql: 0, sizes: {}, reviews: [node(11, 'APPROVED', 'amy')],
+    pulls: [{ number: 1, title: 'PR', html_url: 'https://github.com/o/r/pull/1', created_at: '2026-11-09T05:00:00Z',
+      updated_at: '2026-11-09T05:50:00Z', merged_at: null, closed_at: null, merge_commit_sha: null, user: { login: 'amy' }, head: null }],
+  };
+  const { api } = cachedAPI(world);
+  const since = '2026-11-09T05:40:00Z';
+  const real = world.reviews;
+  world.reviews = null; // 이번에는 이 PR 자리가 null(일부 오류)
+  const first = await Poller.snapshot(api(), 'o/r', since);
+  assert.deepEqual(first.reviewsByPR[1], []);
+  world.reviews = real;
+  const second = await Poller.snapshot(api(), 'o/r', since);
+  assert.equal(world.graphql, 2, '비어 온 PR은 다시 묻는다');
+  assert.equal(second.reviewsByPR[1][0].user.login, 'amy', '리뷰를 놓치지 않는다');
 });

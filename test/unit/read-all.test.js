@@ -110,3 +110,12 @@ test('되돌리기: 다른 묶음을 또 읽으면 앞의 것은 바로 GitHub�
   await afterUndo(model);
   assert.equal(gh.patches.length, 2);
 });
+
+test('되돌리기 시간 안에 앱을 끄면(flushReads) 기다리던 읽음 표시를 바로 GitHub에 보낸다', async () => {
+  const { gh, model } = await withUnread([[5, 'amy'], [6, 'bob']]);
+  model.markRead();
+  assert.deepEqual(gh.patches, []);
+  await model.flushReads();
+  assert.deepEqual(gh.patches.sort(), ['9005', '9006']);
+  assert.equal(model.viewModel().readUndo, null, '되돌리기는 더 보이지 않는다');
+});

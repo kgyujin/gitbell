@@ -153,6 +153,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 .icon-button.active { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 15%, transparent); }
 .icon-button.spinning .icon { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.panel-hidden .icon-button.spinning .icon, .panel-hidden .chart-loading .icon { animation: none; }
 
 .search {
   display: flex;

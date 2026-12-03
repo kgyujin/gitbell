@@ -371,3 +371,13 @@ test('데모 패널: 누르고 떼는 사이에 화면이 다시 그려져도 �
   await window.waitForFunction(() => view.query.unreadOnly === true);
   assert.deepEqual(errors, []);
 });
+
+test('패널을 숨기면 도는 아이콘을 멈추고, 다시 열면 되살린다', async (t) => {
+  const { app, window } = await launch({ args: ['--demo'] });
+  t.after(() => app.close());
+  await window.waitForSelector('.row-item');
+  await window.keyboard.press('Escape');
+  await window.waitForFunction(() => document.documentElement.classList.contains('panel-hidden'));
+  await app.evaluate(({ app: electronApp }) => electronApp.emit('second-instance'));
+  await window.waitForFunction(() => !document.documentElement.classList.contains('panel-hidden'));
+});

@@ -890,9 +890,12 @@ function setMaxHeight(height) {
  * 패널을 열어 둔 동안에도 '3분 전' 같은 시간이 바뀌게 한다. 숨은 패널은 고치지 않고 열 때 맞춘다(onShown).
  * force: 패널을 막 열었을 때. 그 순간에는 document.hidden이 아직 true일 수 있다.
  */
+/** 패널이 숨어 있는지. 일부 환경(Linux)은 창을 숨겨도 document.hidden이 false라 앱이 따로 알려 준다(onHidden). */
+let panelHidden = false;
+
 function refreshTimes(force = false) {
   // 숨은 패널의 시각은 고치지 않는다. 열 때 다시 맞춘다(onShown).
-  if (!force && document.hidden) return;
+  if (!force && (document.hidden || panelHidden)) return;
   for (const element of document.querySelectorAll('[data-time]')) element.textContent = relative(element.dataset.time);
 }
 
@@ -1064,6 +1067,8 @@ async function start() {
   });
   bridge.onDrawTray((request) => bridge.sendTrayImage(drawTrayIcons($('#trayCanvas'), request)));
   bridge.onShown((maxHeight) => {
+    panelHidden = false;
+    document.documentElement.classList.remove('panel-hidden');
     setMaxHeight(maxHeight);
     // 패널을 열 때마다 목록 맨 위(가장 새 항목)부터 보인다. 패널은 닫아도 화면을 버리지 않아,
     // 그대로 두면 지난번 스크롤 위치에 머물러 그 사이 쌓인 새 항목을 보려면 다시 올려야 한다.
@@ -1071,6 +1076,11 @@ async function start() {
     if (list) list.scrollTop = 0;
     refreshTimes(true);
     if (view.showingSearch) $('#searchInput').focus();
+  });
+  // 숨은 동안에는 도는 아이콘(확인 중)을 멈춘다. 확인이 끝났다는 화면 자료는 패널이 숨어 있으면 오지 않아 계속 돌았다.
+  bridge.onHidden(() => {
+    panelHidden = true;
+    document.documentElement.classList.add('panel-hidden');
   });
   setInterval(() => refreshTimes(), 30000);
   // 인터넷이 다시 연결되면 앱이 바로 확인한다(끊긴 동안에는 확인을 건너뛴다).
