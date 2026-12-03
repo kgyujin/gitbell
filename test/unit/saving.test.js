@@ -121,7 +121,8 @@ test('리뷰: PR이 그대로면(updated_at이 같으면) 다음 확인에서 �
   assert.ok(world.sizes['/repos/o/r/pulls'] > 60000);
   assert.ok(cache.size > 0);
   assert.deepEqual(Object.keys(third.pulls[0]).sort(),
-    ['closed_at', 'created_at', 'head', 'html_url', 'merge_commit_sha', 'merged_at', 'number', 'title', 'updated_at', 'user']);
+    ['closed_at', 'created_at', 'draft', 'head', 'html_url', 'merge_commit_sha', 'merged_at', 'number', 'requested_reviewers',
+      'requested_teams', 'state', 'title', 'updated_at', 'user']);
   assert.deepEqual(third.pulls[0].head, { ref: 'b', repo: { full_name: 'o/r' } });
 });
 

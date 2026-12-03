@@ -5,6 +5,7 @@ const { isPush } = require('./models');
 const { firstLine } = require('./text-preview');
 const EventBuilder = require('./event-builder');
 const WatchState = require('./watch-state');
+const Attention = require('./attention');
 
 /** GitHub이 받는 꼴의 ISO 시각(밀리초 없음). */
 function iso(ms) {
@@ -86,7 +87,8 @@ async function refresh(api, current, { now, includeOwn, readAll = false, config 
   const selected = WatchState.planRepos(repos, notifications, {
     lastRead, retry: Object.keys(retry), since, now, lowBudget: budgetLow(), readAll, config });
 
-  const { events, failed, retryable, rateLimit } = await collect(api, selected, sinceFor, config);
+  const threadKeys = Attention.requestedThreadKeys(notifications, WatchState.notificationKey);
+  const { events, failed, retryable, rateLimit, read } = await collect(api, selected, sinceFor, config, { me: state.me, threadKeys });
   // 저장소를 읽다가 한도에 걸렸으면 이번 결과를 버린다. 마지막 확인 시각을 그대로 두어야
   // 한도가 풀린 뒤 이 구간을 다시 읽는다(앞으로 밀면 그 사이 활동이 빠진다).
   if (rateLimit) throw rateLimit;
@@ -100,7 +102,14 @@ async function refresh(api, current, { now, includeOwn, readAll = false, config 
   const nextRead = Object.fromEntries(Object.entries(lastRead).filter(([, value]) => Date.parse(now) - Date.parse(value) < config.activeWindow));
   for (const repo of selected) if (!failed.includes(repo)) nextRead[repo] = now;
   state.lastRead = nextRead;
-  const newEvents = WatchState.apply(state, events, { now, includeOwn, config });
+  // 리뷰 요청: 새로 생긴 요청은 활동으로 넣고, 더는 기다리지 않는 요청(리뷰함·요청 취소·PR 닫힘)의 활동은 읽음으로 바꾼다.
+  const requests = Attention.mergeReviewRequests(state.reviewRequests, read, now);
+  state.reviewRequests = requests.requests;
+  const resolved = new Set(requests.resolved);
+  for (const event of state.history) {
+    if (event.kind === 'reviewRequested' && event.isUnread && resolved.has(`${event.repo}#${event.number}`)) event.isUnread = false;
+  }
+  const newEvents = WatchState.apply(state, [...events, ...requests.events], { now, includeOwn, config });
   if (notifications) WatchState.rememberThreads(state, notifications);
 
   // push의 커밋 제목은 기록에 새로 들어온 push에만 한 번 읽어 API 호출을 줄인다.
@@ -121,9 +130,11 @@ async function refresh(api, current, { now, includeOwn, readAll = false, config 
  * 저장소들을 읽는다. sinceFor(repo): 저장소마다 읽기 시작할 시각(지난번에 실패한 저장소는 더 앞부터 읽는다).
  * 문자열 하나를 주면 모든 저장소에 같은 시각을 쓴다.
  */
-async function collect(api, repos, sinceFor, config) {
+async function collect(api, repos, sinceFor, config, { me = '', threadKeys = new Set() } = {}) {
   const sinceOf = typeof sinceFor === 'function' ? sinceFor : () => sinceFor;
   const events = [];
+  /** 읽은 저장소의 PR 목록과 거기서 찾은 내게 온 리뷰 요청. */
+  const read = {};
   const failed = [];
   /** 실패한 저장소 중 잠시 뒤 다시 읽을 만한 것(네트워크·서버 오류). */
   const retryable = [];
@@ -132,7 +143,9 @@ async function collect(api, repos, sinceFor, config) {
   const results = await inChunks(repos, config.maxConcurrentRepos, async (repo) => {
     const since = sinceOf(repo);
     try {
-      return { repo, built: EventBuilder.build(await snapshot(api, repo, since, config), repo, since) };
+      const raw = await snapshot(api, repo, since, config);
+      read[repo] = { pulls: raw.pulls, requests: Attention.reviewRequestsFrom(raw.pulls, repo, me, threadKeys) };
+      return { repo, built: EventBuilder.build(raw, repo, since, me) };
     } catch (error) {
       return { repo, built: null, error };
     }
@@ -144,7 +157,7 @@ async function collect(api, repos, sinceFor, config) {
     else if (isTemporary(error)) retryable.push(repo);
   }
   events.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
-  return { events, failed: failed.sort(), retryable: retryable.sort(), rateLimit };
+  return { events, failed: failed.sort(), retryable: retryable.sort(), rateLimit, read };
 }
 
 async function snapshot(api, repo, since, config = WatchState.DEFAULT_CONFIG) {
@@ -184,7 +197,10 @@ function slimPulls(pulls) {
   return pulls.map((pull) => ({
     number: pull.number, title: pull.title, html_url: pull.html_url,
     created_at: pull.created_at, updated_at: pull.updated_at, merged_at: pull.merged_at, closed_at: pull.closed_at,
-    merge_commit_sha: pull.merge_commit_sha,
+    merge_commit_sha: pull.merge_commit_sha, state: pull.state, draft: pull.draft === true,
+    // 내게 온 리뷰 요청을 가리는 데 쓴다(Attention.reviewRequestsFrom).
+    requested_reviewers: Array.isArray(pull.requested_reviewers) ? pull.requested_reviewers.map((user) => user && user.login).filter(Boolean) : [],
+    requested_teams: Array.isArray(pull.requested_teams) ? pull.requested_teams.map((team) => team && team.slug).filter(Boolean) : [],
     user: pull.user ? { login: pull.user.login, avatar_url: pull.user.avatar_url } : null,
     head: pull.head ? { ref: pull.head.ref, repo: pull.head.repo ? { full_name: pull.head.repo.full_name } : null } : null,
   }));

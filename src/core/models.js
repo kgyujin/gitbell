@@ -6,6 +6,8 @@ const EventKind = Object.freeze({
   prOpened: 'prOpened',
   prMerged: 'prMerged',
   prClosed: 'prClosed',
+  /** 내게 리뷰를 요청했다(PR 목록의 requested_reviewers, 팀 요청은 알림함의 reason으로 안다). */
+  reviewRequested: 'reviewRequested',
   reviewApproved: 'reviewApproved',
   reviewChangesRequested: 'reviewChangesRequested',
   reviewCommented: 'reviewCommented',
@@ -33,6 +35,7 @@ function categoryOf(kind) {
     case EventKind.prMerged:
     case EventKind.prClosed:
       return EventCategory.pullRequests;
+    case EventKind.reviewRequested:
     case EventKind.reviewApproved:
     case EventKind.reviewChangesRequested:
     case EventKind.reviewCommented:
@@ -52,6 +55,7 @@ function notificationGroupOf(kind) {
     case EventKind.prOpened: return NotificationGroup.newPullRequests;
     case EventKind.prMerged:
     case EventKind.prClosed: return NotificationGroup.merges;
+    case EventKind.reviewRequested:
     case EventKind.reviewApproved:
     case EventKind.reviewChangesRequested:
     case EventKind.reviewCommented: return NotificationGroup.reviews;
@@ -73,6 +77,8 @@ function makeEvent(fields) {
     detailResolved: true,
     isUnread: false,
     prAuthor: null,
+    /** 본문에서 나를 @로 불렀는지. */
+    mentionsMe: false,
     ...fields,
   };
 }

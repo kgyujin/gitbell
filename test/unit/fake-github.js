@@ -30,11 +30,11 @@ function fakeGitHub(clock) {
     pulls: [pull(5, 'me'), pull(6, 'amy')],
     comments: [],
     threads: {},
-    comment(number, login) {
+    comment(number, login, body = null) {
       const at = clock.now();
       const id = 1000 + gh.comments.length;
       gh.comments.push({ id, issue_url: `https://api.github.com/repos/o/r/issues/${number}`, html_url: `https://github.com/o/r/pull/${number}#c${id}`,
-        user: { login }, body: `comment ${id}`, created_at: at });
+        user: { login }, body: body || `comment ${id}`, created_at: at });
       const thread = gh.threads[number] || { id: String(9000 + number), last_read_at: null, repository: { full_name: 'o/r' },
         subject: { type: 'PullRequest', url: `https://api.github.com/repos/o/r/pulls/${number}` } };
       Object.assign(thread, { unread: true, updated_at: at });
