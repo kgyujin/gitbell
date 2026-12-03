@@ -54,7 +54,7 @@ function fakeGitHub(clock) {
       if (path.startsWith('repos/o/r/pulls?')) return copy(gh.pulls);
       if (/repos\/o\/r\/pulls\/\d+\/reviews/.test(path)) return copy(gh.reviews[path.split('/')[4]] || []);
       if (path.startsWith('repos/o/r/issues/comments')) {
-        const since = Date.parse(new URL(path, 'https://x/').searchParams.get('since'));
+        const since = Date.parse(new URL(path, 'https://x/').searchParams.get('since') || 0);
         return copy(gh.comments.filter((item) => Date.parse(item.created_at) >= since));
       }
       if (path.startsWith('repos/o/r/activity')) return [];

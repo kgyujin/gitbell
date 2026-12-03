@@ -190,8 +190,8 @@ async function collect(api, repos, sinceFor, config, { me = '', threadKeys = new
 async function snapshot(api, repo, since, config = WatchState.DEFAULT_CONFIG) {
   const [pulls, reviewComments, issueComments, activity] = await Promise.all([
     api.get(`repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=30`, { slim: slimPulls }),
-    api.get(`repos/${repo}/pulls/comments?since=${since}&sort=created&direction=desc&per_page=100`),
-    api.get(`repos/${repo}/issues/comments?since=${since}&sort=created&direction=desc&per_page=100`),
+    recentComments(api, repo, 'pulls', since),
+    recentComments(api, repo, 'issues', since),
     api.get(`repos/${repo}/activity?per_page=50`),
   ]);
   const updated = pulls.filter((pull) => pull.updated_at && Date.parse(pull.updated_at) >= Date.parse(since));
@@ -211,6 +211,32 @@ async function snapshot(api, repo, since, config = WatchState.DEFAULT_CONFIG) {
     if (api.remember && Object.hasOwn(fetched, pull.number)) api.remember(reviewKey(repo, pull), reviewsByPR[pull.number]);
   }
   return { pulls, reviewsByPR, reviewComments, issueComments, activity };
+}
+
+/** 최근 댓글을 읽는 한 쪽 수. 이보다 많이 달렸으면 since로 다시 읽는다. */
+const COMMENT_PAGE = 30;
+
+/**
+ * since 뒤에 달린 댓글('pulls' 리뷰 댓글 또는 'issues' 댓글). 먼저 since 없는 늘 같은 주소로 최근 댓글을 읽는다.
+ * 주소가 바뀌지 않아 새 댓글이 없으면 304(한도에 세지 않음)를 받는다. since를 넣으면 확인마다 주소가 바뀌어
+ * 조용한 저장소를 다시 볼 때마다 한도를 썼다. 한 쪽이 모두 since 뒤의 댓글이면(바쁜 저장소) since로 다시 읽어 빠뜨리지 않는다.
+ * since 앞의 댓글은 EventBuilder가 거른다.
+ */
+async function recentComments(api, repo, kind, since) {
+  const latest = await api.get(`repos/${repo}/${kind}/comments?sort=created&direction=desc&per_page=${COMMENT_PAGE}`, { slim: slimComments });
+  const oldest = Array.isArray(latest) && latest.length >= COMMENT_PAGE ? latest[latest.length - 1] : null;
+  if (!oldest || Date.parse(oldest.created_at) < Date.parse(since)) return latest;
+  return api.get(`repos/${repo}/${kind}/comments?since=${since}&sort=created&direction=desc&per_page=100`, { slim: slimComments });
+}
+
+/** 댓글에서 GitBell이 쓰는 값만 남긴다(응답 보관소를 작게). 본문은 나를 불렀는지 보려고 그대로 둔다. */
+function slimComments(comments) {
+  if (!Array.isArray(comments)) return comments;
+  return comments.map((comment) => ({
+    id: comment.id, created_at: comment.created_at, html_url: comment.html_url, body: comment.body,
+    issue_url: comment.issue_url, pull_request_url: comment.pull_request_url, pull_request_review_id: comment.pull_request_review_id,
+    user: comment.user ? { login: comment.user.login, avatar_url: comment.user.avatar_url } : null,
+  }));
 }
 
 const reviewKey = (repo, pull) => `reviews:${repo}#${pull.number}@${pull.updated_at}`;
