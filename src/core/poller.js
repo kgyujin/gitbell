@@ -29,15 +29,23 @@ function sinceTime(lastChecked, now, config) {
   return rounded(Math.max(wanted, oldest), config);
 }
 
-/** 목록을 size개씩 나눠, 한 묶음씩 동시에 처리한다. stop이 true를 돌려주면 남은 묶음은 하지 않는다. */
+/**
+ * 목록을 많아야 size개씩 동시에 처리한다. 하나가 끝나면 바로 다음 것을 시작한다(묶음의 가장 느린 것을 기다리지 않는다).
+ * stop이 true를 돌려주면 아직 시작하지 않은 것은 하지 않는다. 결과는 끝낸 것만, 목록 순서대로 돌려준다.
+ */
 async function inChunks(list, size, work, stop = () => false) {
-  const results = [];
-  for (let start = 0; start < list.length; start += size) {
-    const chunk = await Promise.all(list.slice(start, start + size).map(work));
-    results.push(...chunk);
-    if (chunk.some(stop)) break;
-  }
-  return results;
+  const results = new Array(list.length);
+  let next = 0;
+  let stopped = false;
+  const worker = async () => {
+    while (!stopped && next < list.length) {
+      const index = next++;
+      results[index] = { value: await work(list[index]) };
+      if (stop(results[index].value)) stopped = true;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(size, list.length) }, worker));
+  return results.filter(Boolean).map((result) => result.value);
 }
 
 /**
