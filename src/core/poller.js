@@ -6,6 +6,7 @@ const { firstLine } = require('./text-preview');
 const EventBuilder = require('./event-builder');
 const WatchState = require('./watch-state');
 const Attention = require('./attention');
+const MyReviews = require('./my-reviews');
 
 /** GitHub이 받는 꼴의 ISO 시각(밀리초 없음). */
 function iso(ms) {
@@ -28,15 +29,23 @@ function sinceTime(lastChecked, now, config) {
   return rounded(Math.max(wanted, oldest), config);
 }
 
-/** 목록을 size개씩 나눠, 한 묶음씩 동시에 처리한다. stop이 true를 돌려주면 남은 묶음은 하지 않는다. */
+/**
+ * 목록을 많아야 size개씩 동시에 처리한다. 하나가 끝나면 바로 다음 것을 시작한다(묶음의 가장 느린 것을 기다리지 않는다).
+ * stop이 true를 돌려주면 아직 시작하지 않은 것은 하지 않는다. 결과는 끝낸 것만, 목록 순서대로 돌려준다.
+ */
 async function inChunks(list, size, work, stop = () => false) {
-  const results = [];
-  for (let start = 0; start < list.length; start += size) {
-    const chunk = await Promise.all(list.slice(start, start + size).map(work));
-    results.push(...chunk);
-    if (chunk.some(stop)) break;
-  }
-  return results;
+  const results = new Array(list.length);
+  let next = 0;
+  let stopped = false;
+  const worker = async () => {
+    while (!stopped && next < list.length) {
+      const index = next++;
+      results[index] = { value: await work(list[index]) };
+      if (stop(results[index].value)) stopped = true;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(size, list.length) }, worker));
+  return results.filter(Boolean).map((result) => result.value);
 }
 
 /**
@@ -46,7 +55,7 @@ async function inChunks(list, size, work, stop = () => false) {
  * @returns {Promise<{state: object, newEvents: object[], failedRepos: string[]}>}
  */
 async function refresh(api, current, { now, includeOwn, readAll = false, config = WatchState.DEFAULT_CONFIG }) {
-  const state = WatchState.clone(WatchState.migrated(current, now));
+  const state = WatchState.clone(WatchState.migrated(current));
   if (state.me === '') {
     state.me = (await api.get('user')).login;
   }
@@ -109,6 +118,8 @@ async function refresh(api, current, { now, includeOwn, readAll = false, config 
   for (const event of state.history) {
     if (event.kind === 'reviewRequested' && event.isUnread && resolved.has(`${event.repo}#${event.number}`)) event.isUnread = false;
   }
+  if (!budgetLow()) await seedReviews(api, state, read, config, now);
+  MyReviews.update(state, read, state.me, now);
   const newEvents = WatchState.apply(state, [...events, ...requests.events], { now, includeOwn, config });
   if (notifications) WatchState.rememberThreads(state, notifications);
 
@@ -130,10 +141,34 @@ async function refresh(api, current, { now, includeOwn, readAll = false, config 
  * 저장소들을 읽는다. sinceFor(repo): 저장소마다 읽기 시작할 시각(지난번에 실패한 저장소는 더 앞부터 읽는다).
  * 문자열 하나를 주면 모든 저장소에 같은 시각을 쓴다.
  */
+/**
+ * '내 리뷰'를 처음부터 맞게: 아직 리뷰 기록을 채우지 않은 저장소는 목록에 있는 남의 PR 리뷰를 GraphQL 질의 한 번으로 읽는다.
+ * 저장소마다 한 번뿐이고(state.reviewsKnown), 그 뒤로는 바뀐 PR의 리뷰만 읽는다. 실패하면 다음 확인에서 다시 한다.
+ * PR마다 REST로 읽어야 하는 경우(GraphQL을 쓸 수 없음)는 요청이 많아 하지 않는다.
+ */
+async function seedReviews(api, state, read, config, now) {
+  if (typeof api.graphql !== 'function' || !state.me) return;
+  const known = state.reviewsKnown || (state.reviewsKnown = {});
+  const pending = Object.keys(read).filter((repo) => !known[repo]);
+  await inChunks(pending, config.maxConcurrentRepos, async (repo) => {
+    const { pulls, reviewsByPR = {} } = read[repo];
+    const numbers = (pulls || []).filter((pull) => pull && !Object.hasOwn(reviewsByPR, pull.number)
+      && !(pull.user && typeof pull.user.login === 'string' && pull.user.login.toLowerCase() === state.me.toLowerCase()))
+      .map((pull) => pull.number);
+    try {
+      const fetched = numbers.length ? await reviewsByGraphQL(api, repo, numbers) : {};
+      read[repo] = { ...read[repo], reviewsByPR: { ...fetched, ...reviewsByPR } };
+      known[repo] = now;
+    } catch (error) {
+      if (error && error.kind === 'unauthorized') throw error;
+    }
+  });
+}
+
 async function collect(api, repos, sinceFor, config, { me = '', threadKeys = new Set() } = {}) {
   const sinceOf = typeof sinceFor === 'function' ? sinceFor : () => sinceFor;
   const events = [];
-  /** 읽은 저장소의 PR 목록과 거기서 찾은 내게 온 리뷰 요청. */
+  /** 읽은 저장소의 PR 목록, 거기서 찾은 내게 온 리뷰 요청, 바뀐 PR의 리뷰('내 리뷰'에 쓴다). */
   const read = {};
   const failed = [];
   /** 실패한 저장소 중 잠시 뒤 다시 읽을 만한 것(네트워크·서버 오류). */
@@ -144,7 +179,7 @@ async function collect(api, repos, sinceFor, config, { me = '', threadKeys = new
     const since = sinceOf(repo);
     try {
       const raw = await snapshot(api, repo, since, config);
-      read[repo] = { pulls: raw.pulls, requests: Attention.reviewRequestsFrom(raw.pulls, repo, me, threadKeys) };
+      read[repo] = { pulls: raw.pulls, requests: Attention.reviewRequestsFrom(raw.pulls, repo, me, threadKeys), reviewsByPR: raw.reviewsByPR };
       return { repo, built: EventBuilder.build(raw, repo, since, me) };
     } catch (error) {
       return { repo, built: null, error };
@@ -163,8 +198,8 @@ async function collect(api, repos, sinceFor, config, { me = '', threadKeys = new
 async function snapshot(api, repo, since, config = WatchState.DEFAULT_CONFIG) {
   const [pulls, reviewComments, issueComments, activity] = await Promise.all([
     api.get(`repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=30`, { slim: slimPulls }),
-    api.get(`repos/${repo}/pulls/comments?since=${since}&sort=created&direction=desc&per_page=100`),
-    api.get(`repos/${repo}/issues/comments?since=${since}&sort=created&direction=desc&per_page=100`),
+    recentComments(api, repo, 'pulls', since),
+    recentComments(api, repo, 'issues', since),
     api.get(`repos/${repo}/activity?per_page=50`),
   ]);
   const updated = pulls.filter((pull) => pull.updated_at && Date.parse(pull.updated_at) >= Date.parse(since));
@@ -186,6 +221,32 @@ async function snapshot(api, repo, since, config = WatchState.DEFAULT_CONFIG) {
   return { pulls, reviewsByPR, reviewComments, issueComments, activity };
 }
 
+/** 최근 댓글을 읽는 한 쪽 수. 이보다 많이 달렸으면 since로 다시 읽는다. */
+const COMMENT_PAGE = 30;
+
+/**
+ * since 뒤에 달린 댓글('pulls' 리뷰 댓글 또는 'issues' 댓글). 먼저 since 없는 늘 같은 주소로 최근 댓글을 읽는다.
+ * 주소가 바뀌지 않아 새 댓글이 없으면 304(한도에 세지 않음)를 받는다. since를 넣으면 확인마다 주소가 바뀌어
+ * 조용한 저장소를 다시 볼 때마다 한도를 썼다. 한 쪽이 모두 since 뒤의 댓글이면(바쁜 저장소) since로 다시 읽어 빠뜨리지 않는다.
+ * since 앞의 댓글은 EventBuilder가 거른다.
+ */
+async function recentComments(api, repo, kind, since) {
+  const latest = await api.get(`repos/${repo}/${kind}/comments?sort=created&direction=desc&per_page=${COMMENT_PAGE}`, { slim: slimComments });
+  const oldest = Array.isArray(latest) && latest.length >= COMMENT_PAGE ? latest[latest.length - 1] : null;
+  if (!oldest || Date.parse(oldest.created_at) < Date.parse(since)) return latest;
+  return api.get(`repos/${repo}/${kind}/comments?since=${since}&sort=created&direction=desc&per_page=100`, { slim: slimComments });
+}
+
+/** 댓글에서 GitBell이 쓰는 값만 남긴다(응답 보관소를 작게). 본문은 나를 불렀는지 보려고 그대로 둔다. */
+function slimComments(comments) {
+  if (!Array.isArray(comments)) return comments;
+  return comments.map((comment) => ({
+    id: comment.id, created_at: comment.created_at, html_url: comment.html_url, body: comment.body,
+    issue_url: comment.issue_url, pull_request_url: comment.pull_request_url, pull_request_review_id: comment.pull_request_review_id,
+    user: comment.user ? { login: comment.user.login, avatar_url: comment.user.avatar_url } : null,
+  }));
+}
+
 const reviewKey = (repo, pull) => `reviews:${repo}#${pull.number}@${pull.updated_at}`;
 
 /**
@@ -202,7 +263,8 @@ function slimPulls(pulls) {
     requested_reviewers: Array.isArray(pull.requested_reviewers) ? pull.requested_reviewers.map((user) => user && user.login).filter(Boolean) : [],
     requested_teams: Array.isArray(pull.requested_teams) ? pull.requested_teams.map((team) => team && team.slug).filter(Boolean) : [],
     user: pull.user ? { login: pull.user.login, avatar_url: pull.user.avatar_url } : null,
-    head: pull.head ? { ref: pull.head.ref, repo: pull.head.repo ? { full_name: pull.head.repo.full_name } : null } : null,
+    // sha: 내가 리뷰한 뒤 새 커밋이 들어왔는지 본다('내 리뷰').
+    head: pull.head ? { ref: pull.head.ref, sha: pull.head.sha, repo: pull.head.repo ? { full_name: pull.head.repo.full_name } : null } : null,
   }));
 }
 
@@ -225,7 +287,7 @@ async function reviewsFor(api, repo, numbers, config) {
   return Object.fromEntries(reviews);
 }
 
-const REVIEW_FIELDS = 'databaseId state body submittedAt url author { __typename login avatarUrl }';
+const REVIEW_FIELDS = 'databaseId state body submittedAt url commit { oid } author { __typename login avatarUrl }';
 
 async function reviewsByGraphQL(api, repo, numbers) {
   const [owner, name] = repo.split('/');
@@ -252,6 +314,7 @@ function restReview(node) {
     body: node.body || '',
     submitted_at: node.submittedAt,
     html_url: node.url,
+    commit_id: (node.commit && node.commit.oid) || null,
     user: login ? { login, avatar_url: author.avatarUrl || null } : null,
   };
 }

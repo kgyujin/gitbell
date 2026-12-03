@@ -188,12 +188,16 @@
 "Your token is encrypted by your operating system and stored only on this computer." = "토큰은 운영체제가 암호화해 이 컴퓨터에만 저장합니다.";
 "Windows hides new tray icons. To always see the bell and its unread count, open ^ next to the clock and drag GitBell onto the taskbar." = "Windows는 새 트레이 아이콘을 숨깁니다. 종 아이콘과 안 읽은 수를 늘 보려면 시계 옆 ^를 열고 GitBell을 작업 표시줄로 끌어다 놓으세요.";
 
-/* 활동 차트 */
-"Activity chart" = "활동 차트";
-"Last %lld days" = "최근 %lld일";
-"Most active repositories" = "활동이 많은 저장소";
-"No activity in this period" = "이 기간에 활동이 없습니다";
-"Date" = "날짜";
+/* 내 리뷰 */
+"My reviews" = "내 리뷰";
+"Pull requests you can review" = "리뷰할 수 있는 PR";
+"Pull requests you reviewed" = "내가 리뷰한 PR";
+"Not reviewed yet" = "아직 리뷰 안 함";
+"Dismissed" = "기각됨";
+"New commits" = "리뷰 뒤 새 커밋";
+"Nothing to review right now" = "지금 리뷰할 PR이 없습니다";
+"No reviews in the last 30 days" = "최근 30일 동안 리뷰한 PR이 없습니다";
+"From the 30 most recently updated pull requests in each repository GitBell checks." = "GitBell이 확인하는 저장소마다 최근 바뀐 PR 30개에서 찾습니다.";
 
 /* 새 버전 */
 "Download" = "내려받기";
@@ -202,19 +206,6 @@
 /* 네트워크 오류(Node fetch는 영어로만 알려 줘서 흔한 경우를 번역한다) */
 "The request timed out." = "요청 시간이 지났습니다.";
 "You appear to be offline." = "인터넷에 연결되어 있지 않은 것 같습니다.";
-
-/* 활동 잔디·말풍선 */
-"Last 6 months" = "최근 6개월";
-"%lld activities" = "활동 %lld개";
-"%lld activity" = "활동 %lld개";
-"%lld active days" = "활동한 날 %lld일";
-"%lld active day" = "활동한 날 %lld일";
-"Busiest day: %@" = "가장 많았던 날: %@";
-"Less" = "적음";
-"More" = "많음";
-"No activity on this day" = "이날은 활동이 없습니다";
-"GitBell counts the activity it checks, by day. Days before that were loaded once from GitHub (past commits count default-branch commits)." = "GitBell이 확인한 활동을 날짜별로 셉니다. 그 전 날짜는 GitHub에서 한 번 불러왔습니다(지난 커밋은 기본 브랜치 커밋 수로 셉니다).";
-"Loading past activity from GitHub…" = "GitHub에서 지난 활동을 불러오는 중…";
 
 /* 나를 기다리는 일 · 요약 · 나중에 보기 */
 "Waiting on you" = "나를 기다리는 일";

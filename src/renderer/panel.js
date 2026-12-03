@@ -103,7 +103,7 @@ function renderHeader() {
     ${view.showsOnboarding ? '' : iconButton('search', keys(t('Search (Ctrl+F)')), 'data-ui="toggleSearch"', { active: view.showingSearch })}
     ${view.unreadCount > 0 ? iconButton('checkCircle', t('Mark all as read'), actionAttrs('markRead')) : ''}
     ${iconButton('refresh', keys(t('Refresh (Ctrl+R)')), actionAttrs('refresh'), { spinning: view.isRefreshing })}
-    ${view.showsOnboarding ? '' : iconButton('chart', t('Activity chart'), actionAttrs('setShowingChart', true))}
+    ${view.showsOnboarding ? '' : iconButton('eye', t('My reviews'), actionAttrs('setShowingReviews', true))}
     ${iconButton('settings', keys(t('Settings (Ctrl+,)')), actionAttrs('setShowingSettings', true))}`;
 }
 
@@ -266,10 +266,7 @@ function sectionMarkRead(section) {
 
 function renderRow(event, { snoozed = false } = {}) {
   const [symbol, tint] = KIND_STYLE[event.kind] || ['bell', 'gray'];
-  const avatar = event.avatar && /^https:\/\/avatars\.githubusercontent\.com\//.test(event.avatar)
-    ? `<img class="avatar" alt="" src="${esc(event.avatar)}${event.avatar.includes('?') ? '&' : '?'}s=40">`
-    : '<span class="avatar placeholder"></span>';
-  const actor = event.actor ? `<span class="tertiary">·</span>${avatar}<span class="actor">${esc(event.actor)}</span>
+  const actor = event.actor ? `<span class="tertiary">·</span>${avatarImage(event.avatar)}<span class="actor">${esc(event.actor)}</span>
     ${event.isBot ? `<span class="bot">${esc(t('bot'))}</span>` : ''}` : '';
   // 화면 읽기에는 제목부터, 무슨 일·누가·어디서 순서로 읽힌다('·' 같은 꾸밈 글자는 읽히지 않는다). 시각은 설명으로 붙인다.
   const label = [event.title, [event.kindLabel, event.actor].filter(Boolean).join(', '),
@@ -550,214 +547,63 @@ function generalSettings(s) {
     + settingsSection(t('Keyboard'), shortcut + DIVIDER + keysHelp);
 }
 
-// MARK: - 활동 차트
+// MARK: - 내 리뷰
 
-/** 종류 순서는 고정이다(아래부터 PR · 리뷰 · 커밋). 색은 panel.css의 --chart-*. */
-const CHART_SERIES = [['pullRequests', 'PRs'], ['reviews', 'Reviews'], ['commits', 'Commits']];
+/** 내 리뷰 상태별 아이콘·색과 이름(목록 항목과 같은 모양). */
+const REVIEW_STYLE = {
+  APPROVED: ['reviewApproved', 'Approved'],
+  CHANGES_REQUESTED: ['reviewChangesRequested', 'Changes requested'],
+  COMMENTED: ['reviewCommented', 'Commented'],
+  DISMISSED: ['prClosed', 'Dismissed'],
+};
 
-/** 위만 둥근 막대(바닥에 붙은 쪽은 각지게). */
-function roundedTop(x, y, width, height, radius) {
-  const r = Math.min(radius, height / 2, width / 2);
-  return `M${x},${y + height}V${y + r}Q${x},${y} ${x + r},${y}H${x + width - r}Q${x + width},${y} ${x + width},${y + r}V${y + height}Z`;
+function avatarImage(url) {
+  return url && /^https:\/\/avatars\.githubusercontent\.com\//.test(url)
+    ? `<img class="avatar" alt="" src="${esc(url)}${url.includes('?') ? '&' : '?'}s=40">`
+    : '<span class="avatar placeholder"></span>';
 }
 
-function localDay(date) {
-  const [year, month, day] = date.split('-').map(Number);
-  return new Date(year, month - 1, day);
+/** '내 리뷰'의 한 줄. 누르면 GitHub에서 PR을 연다. */
+function reviewRow(pull, { kind, label, time, flag = '', alert = false }) {
+  const [symbol, tint] = KIND_STYLE[kind] || ['pullRequest', 'gray'];
+  const where = `${pull.repo.split('/').pop()} #${pull.number}`;
+  const name = [pull.title, label, pull.author, where, flag].filter(Boolean).join('. ');
+  return `<div class="row-wrap"><button type="button" class="row-item" aria-label="${esc(name)}" ${actionAttrs('openPullRequest', pull.repo, pull.number)}>
+      <span class="kind-badge tint-${tint}">${icon(symbol)}</span>
+      <span class="row-text">
+        <span class="context"><span class="repo" title="${esc(pull.repo)}">${esc(pull.repo.split('/').pop())}</span><span class="target">#${pull.number}</span>
+          <span class="spacer"></span><span class="time" data-time="${esc(time)}">${esc(relative(time))}</span></span>
+        <span class="title" dir="auto" title="${esc(pull.title)}">${esc(pull.title)}</span>
+        <span class="meta"><span class="kind tint-${tint}">${esc(label)}</span><span class="tertiary">·</span>${avatarImage(pull.avatar)}<span class="actor">${esc(pull.author)}</span>
+          <span class="spacer"></span>${flag ? `<span class="review-flag${alert ? ' alert' : ''}" title="${esc(flag)}">${alert ? icon('arrowUp') : ''}<span class="flag-text">${esc(flag)}</span></span>` : ''}</span>
+      </span></button></div>`;
 }
 
-function dayLabel(date, isToday) {
-  if (isToday) return t('Today');
-  return new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(localDay(date));
+function reviewSection(id, title, count, rows, emptyText) {
+  return `<section data-section="${id}"><div class="section-header"><span class="secondary" role="heading" aria-level="3">${esc(title)}</span>
+    <span class="section-count">${count}</span></div>
+    ${count ? rows : `<p class="secondary small review-empty">${esc(emptyText)}</p>`}</section>`;
 }
 
-/** '11월 20일 (목)'. 올해가 아니면 연도도 붙인다. */
-function longDate(date) {
-  const day = localDay(date);
-  const options = { month: 'long', day: 'numeric', weekday: 'short' };
-  if (day.getFullYear() !== new Date().getFullYear()) options.year = 'numeric';
-  return new Intl.DateTimeFormat(locale, options).format(day);
-}
-
-/** 화면 읽기와 칸의 이름표: '11월 20일 (목), 활동 3개: PR 1, 리뷰 2, 커밋 0'. */
-function dayDetail(day) {
-  const parts = CHART_SERIES.map(([key, label]) => `${t(label)} ${day.counts[key]}`).join(', ');
-  return `${longDate(day.date)}, ${format('%lld activities', day.total)}: ${parts}`;
-}
-
-/** 마우스를 올리거나 초점을 둔 칸이 보여 줄 값(data-tip-*). 말풍선(showChartTip)이 읽는다. */
-function tipAttrs(day) {
-  // 속성 이름은 HTML이 소문자로 바꾸므로 종류별 수는 한 속성에 순서대로('PR,리뷰,커밋') 둔다.
-  return `data-tip-date="${esc(day.date)}" data-tip-total="${day.total}" data-tip-counts="${CHART_SERIES.map(([key]) => day.counts[key]).join(',')}"`;
-}
-
-/** 날짜별 쌓은 막대. 칸에 마우스를 올리거나 Tab으로 가면 그날의 수가 말풍선으로 뜬다. */
-function renderDailyBars(chart) {
-  const width = 368;
-  const top = 14;
-  const plot = 110;
-  const baseline = top + plot;
-  const gap = 8;
-  const barWidth = (width - gap * (chart.days.length - 1)) / chart.days.length;
-  const max = Math.max(chart.max, 1);
-  const columns = chart.days.map((day, index) => {
-    const x = index * (barWidth + gap);
-    let cursor = baseline;
-    const filled = CHART_SERIES.filter(([key]) => day.counts[key] > 0);
-    const segments = filled.map(([key], order) => {
-      const height = Math.max((day.counts[key] / max) * plot, 3);
-      const y = cursor - height;
-      cursor = y;
-      // 쌓인 조각 사이에 2px 틈을 둔다(아래 조각 위쪽을 2px 줄인다).
-      const shown = order < filled.length - 1 ? `M${x},${y + 2}h${barWidth}v${height - 2}h${-barWidth}Z` : roundedTop(x, y, barWidth, height, 4);
-      return `<path class="chart-seg chart-${key}" d="${shown}"/>`;
-    }).join('');
-    const isToday = index === chart.days.length - 1;
-    return `<g class="chart-col" tabindex="0" role="img" aria-label="${esc(dayDetail(day))}" ${tipAttrs(day)}>
-      <rect class="chart-hit" x="${x - gap / 2}" y="0" width="${barWidth + gap}" height="${baseline + 22}"/>
-      ${segments}
-      <text class="chart-axis${isToday ? ' today' : ''}" x="${x + barWidth / 2}" y="${baseline + 16}" text-anchor="middle">${esc(dayLabel(day.date, isToday))}</text></g>`;
+/** 리뷰할 수 있는 열린 PR과 내가 리뷰한 PR. 이미 읽는 자료로만 만들어 API를 더 쓰지 않는다. */
+function renderReviews() {
+  const { reviewable, reviewed } = view.reviews;
+  const toReview = reviewable.map((pull) => reviewRow(pull, pull.requested
+    ? { kind: 'reviewRequested', label: t('Review requested'), time: pull.updatedAt }
+    : { kind: 'prOpened', label: t('Not reviewed yet'), time: pull.updatedAt })).join('');
+  const done = reviewed.map((review) => {
+    const [kind, label] = REVIEW_STYLE[review.state] || REVIEW_STYLE.COMMENTED;
+    const flag = review.newCommits ? t('New commits') : review.closedAs === 'merged' ? t('Merged') : review.closedAs === 'closed' ? t('Closed') : '';
+    return reviewRow(review, { kind, label: t(label), time: review.at, flag, alert: review.newCommits });
   }).join('');
-  return `<svg class="chart-svg" viewBox="0 0 ${width} ${baseline + 22}" aria-label="${esc(format('Last %lld days', chart.dayCount))}">
-    <line class="chart-grid" x1="0" x2="${width}" y1="${top}" y2="${top}"/>
-    <text class="chart-axis" x="0" y="${top - 4}">${chart.max}</text>
-    ${columns}
-    <line class="chart-baseline" x1="0" x2="${width}" y1="${baseline}" y2="${baseline}"/></svg>`;
-}
-
-/** 그날 가장 많은 종류(같으면 PR → 리뷰 → 커밋 순). 칸을 이 종류의 색으로 칠한다. */
-function dominantKind(counts) {
-  return CHART_SERIES.reduce((best, [key]) => (counts[key] > counts[best] ? key : best), CHART_SERIES[0][0]);
-}
-
-/**
- * GitHub 잔디처럼 주(열) × 요일(행) 칸. 칸은 그날 가장 많은 종류의 색(PR 파랑 · 리뷰 주황 · 커밋 초록)으로
- * 칠하고, 활동이 많은 날일수록 진하다(0~4단계, panel.css의 .heat-cell.level-*). 종류별 수는 말풍선에 보인다.
- */
-function renderHeatmap(heat) {
-  const cell = 11;
-  const step = 13;
-  const left = 24;
-  const top = 16;
-  const width = left + heat.weeks.length * step;
-  const height = top + 7 * step;
-  const monthFormat = new Intl.DateTimeFormat(locale, { month: 'short' });
-  const weekdayFormat = new Intl.DateTimeFormat(locale, { weekday: 'short' });
-  const todayDate = heat.weeks.flat().filter((day) => !day.future).at(-1)?.date;
-  // 달 이름: 그 달 1일이 들어 있는 주에 붙인다. 바로 앞 이름과 3주 안으로 붙으면 겹쳐 보여 뺀다.
-  const months = [];
-  heat.weeks.forEach((week, index) => {
-    const first = week.find((day) => day.date.endsWith('-01'));
-    const label = first ? first : index === 0 ? week[0] : null;
-    if (!label) return;
-    const previous = months.at(-1);
-    if (previous && index - previous.index < 3) {
-      if (previous.index === 0) months.pop();
-      else return;
-    }
-    months.push({ index, text: monthFormat.format(localDay(label.date)) });
-  });
-  const monthLabels = months.map(({ index, text }) => `<text class="chart-axis" x="${left + index * step}" y="${top - 5}">${esc(text)}</text>`).join('');
-  // 요일 이름은 월·수·금만(GitHub처럼). 2024-01-01은 월요일이다.
-  const weekdayLabels = [1, 3, 5].map((weekday) => {
-    const text = weekdayFormat.format(new Date(2024, 0, weekday));
-    return `<text class="chart-axis" x="0" y="${top + weekday * step + cell - 2}">${esc(text)}</text>`;
-  }).join('');
-  const cells = heat.weeks.map((week, column) => week.map((day, row) => {
-    if (day.future) return '';
-    const today = day.date === todayDate ? ' today' : '';
-    const kind = day.total > 0 ? ` kind-${dominantKind(day.counts)}` : '';
-    return `<rect class="heat-cell level-${day.level}${kind}${today}" x="${left + column * step}" y="${top + row * step}" width="${cell}" height="${cell}" rx="3" ${tipAttrs(day)}/>`;
-  }).join('')).join('');
-  const summary = `${t('Last 6 months')}: ${format('%lld activities', heat.total)}, ${format('%lld active days', heat.activeDays)}`;
-  return `<svg class="heat-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(summary)}">
-    ${monthLabels}${weekdayLabels}${cells}</svg>`;
-}
-
-function renderHeatmapCard(heat) {
-  const stats = `<div class="chart-legend">
-    <span class="chart-total"><strong>${heat.total}</strong> <span class="secondary">${esc(t('All'))}</span></span>
-    <span class="heat-stat">${esc(format('%lld active days', heat.activeDays))}</span>
-    ${heat.busiest ? `<span class="heat-stat">${esc(format('Busiest day: %@', `${longDate(heat.busiest.date)} · ${format('%lld activities', heat.busiest.total)}`))}</span>` : ''}</div>`;
-  // 아래: 왼쪽은 색의 뜻(PR · 리뷰 · 커밋), 오른쪽은 진하기(적음 → 많음).
-  const scale = `<div class="heat-scale" aria-hidden="true">
-    ${CHART_SERIES.map(([key, label]) => `<span class="heat-legend"><span class="chart-swatch chart-${key}"></span>${esc(t(label))}</span>`).join('')}
-    <span class="spacer"></span><span class="secondary">${esc(t('Less'))}</span>
-    ${[0, 1, 2, 3, 4].map((level) => `<span class="heat-swatch level-${level}"></span>`).join('')}
-    <span class="secondary">${esc(t('More'))}</span></div>`;
-  return `<div class="chart-card">${stats}${renderHeatmap(heat)}${scale}</div>`;
-}
-
-function renderChart() {
-  const chart = view.chart;
-  const legend = `<div class="chart-legend">
-    <span class="chart-total"><strong>${chart.total}</strong> <span class="secondary">${esc(t('All'))}</span></span>
-    ${CHART_SERIES.map(([key, label]) => `<span class="chart-key"><span class="chart-swatch chart-${key}"></span>${esc(t(label))} <strong>${chart.totals[key]}</strong></span>`).join('')}</div>`;
-  const daily = chart.total === 0
-    ? `<p class="secondary small chart-empty">${esc(t('No activity in this period'))}</p>`
-    : renderDailyBars(chart);
-  // 화면 읽기 프로그램용 표(색과 막대 길이를 읽지 못해도 같은 수를 알 수 있다).
-  const table = `<table class="sr-only"><caption>${esc(format('Last %lld days', chart.dayCount))}</caption>
-    <tr><th>${esc(t('Date'))}</th>${CHART_SERIES.map(([, label]) => `<th>${esc(t(label))}</th>`).join('')}</tr>
-    ${chart.days.map((day, index) => `<tr><th>${esc(dayLabel(day.date, index === chart.days.length - 1))}</th>${CHART_SERIES.map(([key]) => `<td>${day.counts[key]}</td>`).join('')}</tr>`).join('')}</table>`;
-  const most = Math.max(1, ...chart.repos.map((item) => item.count));
-  // 막대 길이는 data-fill로 두고 그린 뒤에 정한다(style 속성은 보안 정책(CSP)이 막아 모든 막대가 끝까지 찼다).
-  const repos = chart.repos.length === 0 ? '' : settingsSection(t('Most active repositories'), `<div class="chart-repos">
-    ${chart.repos.map((item) => `<div class="chart-repo" title="${esc(item.repo)}"><span class="chart-repo-name">${esc(shortened(item.repo, 30))}</span>
-      <span class="chart-track"><span class="chart-fill" data-fill="${Math.round((item.count / most) * 100)}"></span></span>
-      <strong class="chart-count">${item.count}</strong></div>`).join('')}</div>`);
-
-  hideChartTip();
-  $('#chart').innerHTML = `
-    <div class="settings-header">${iconButton('chevronLeft', t('Back'), actionAttrs('setShowingChart', false))}<strong>${esc(t('Activity chart'))}</strong></div>
-    <div class="settings-scroll" id="chartScroll">
-      ${settingsSection(format('Last %lld days', chart.dayCount), `<div class="chart-card">${legend}${daily}${table}</div>`)}
-      ${settingsSection(t('Last 6 months'), (chart.backfilling ? `<p class="secondary small chart-loading" role="status">${icon('refresh', 'spinning-icon')}${esc(t('Loading past activity from GitHub…'))}</p>` : '') + renderHeatmapCard(chart.heatmap))}
-      ${repos}
-      <p class="secondary small">${esc(t('GitBell counts the activity it checks, by day. Days before that were loaded once from GitHub (past commits count default-branch commits).'))}</p>
+  $('#reviews').innerHTML = `
+    <div class="settings-header">${iconButton('chevronLeft', t('Back'), actionAttrs('setShowingReviews', false))}<strong>${esc(t('My reviews'))}</strong></div>
+    <div class="list" id="reviewsList">
+      ${reviewSection('reviewable', t('Pull requests you can review'), reviewable.length, toReview, t('Nothing to review right now'))}
+      ${reviewSection('reviewed', t('Pull requests you reviewed'), reviewed.length, done, t('No reviews in the last 30 days'))}
+      <p class="secondary small review-note">${esc(t('From the 30 most recently updated pull requests in each repository GitBell checks.'))}</p>
     </div>`;
-  for (const fill of document.querySelectorAll('#chart .chart-fill[data-fill]')) fill.style.width = `${fill.dataset.fill}%`;
 }
-
-// MARK: - 차트 말풍선
-
-/** 막대·잔디 칸에 마우스를 올리거나 초점을 두면 그날의 종류별 수를 보인다. */
-function showChartTip(target) {
-  const tip = $('#chartTip');
-  const data = target.dataset;
-  const total = Number(data.tipTotal);
-  const rows = total === 0 ? `<span class="secondary">${esc(t('No activity on this day'))}</span>`
-    : CHART_SERIES.map(([key, label], index) => `<span class="tip-row"><span class="chart-swatch chart-${key}"></span>${esc(t(label))}<strong>${esc(data.tipCounts.split(',')[index])}</strong></span>`).join('');
-  tip.innerHTML = `<strong class="tip-date">${esc(longDate(data.tipDate))}</strong>
-    ${total > 0 ? `<span class="tip-total">${esc(format('%lld activities', total))}</span>` : ''}${rows}`;
-  tip.hidden = false;
-  const box = target.getBoundingClientRect();
-  const width = tip.offsetWidth;
-  const height = tip.offsetHeight;
-  const viewport = document.documentElement.clientWidth;
-  const left = Math.max(6, Math.min(box.left + box.width / 2 - width / 2, viewport - width - 6));
-  const above = box.top - height - 6;
-  tip.style.left = `${left}px`;
-  tip.style.top = `${above >= 6 ? above : box.bottom + 6}px`;
-  for (const old of document.querySelectorAll('#chart .tip-active')) old.classList.remove('tip-active');
-  target.classList.add('tip-active');
-}
-
-function hideChartTip() {
-  const tip = $('#chartTip');
-  if (tip) tip.hidden = true;
-  for (const old of document.querySelectorAll('#chart .tip-active')) old.classList.remove('tip-active');
-}
-
-const tipTarget = (event) => event.target.closest && event.target.closest('[data-tip-date]');
-$('#chart').addEventListener('pointerover', (event) => { const target = tipTarget(event); if (target) showChartTip(target); });
-$('#chart').addEventListener('pointerout', (event) => {
-  const target = tipTarget(event);
-  if (target && !target.contains(event.relatedTarget)) hideChartTip();
-});
-$('#chart').addEventListener('focusin', (event) => { const target = tipTarget(event); if (target) showChartTip(target); });
-$('#chart').addEventListener('focusout', hideChartTip);
-$('#chart').addEventListener('scroll', hideChartTip, true);
 
 // MARK: - 고르기 메뉴(저장소·정렬·우클릭)
 
@@ -954,7 +800,7 @@ function restoreFocus(key) {
 function fallbackFocus(key, shown) {
   // 설정을 열었으면 '뒤로', 닫았으면 위쪽의 '설정' 단추로.
   if (view.showingSettings) return shown('#settings .settings-header button')[0];
-  if (view.showingChart) return shown('#chart .settings-header button')[0];
+  if (view.showingReviews) return shown('#reviews .settings-header button')[0];
   // 검색칸을 닫았으면 검색 단추로.
   if (key.selector === '#searchInput') return shown('[data-ui="toggleSearch"]')[0];
   if (key.area === 'settings') return shown('#header [data-action="setShowingSettings"]')[0];
@@ -1028,16 +874,19 @@ function render() {
   const settingsScroll = $('#settingsScroll');
   const settingsTop = settingsScroll ? settingsScroll.scrollTop : 0;
 
-  const showingChart = view.showingChart && !view.showingSettings && view.chart != null;
+  const showingReviews = view.showingReviews && !view.showingSettings && view.reviews != null;
+  const reviewsList = $('#reviewsList');
+  const reviewsTop = reviewsList ? reviewsList.scrollTop : 0;
   document.body.classList.toggle('compact', view.settings.density === 'compact');
-  $('#main').hidden = view.showingSettings || showingChart;
+  $('#main').hidden = view.showingSettings || showingReviews;
   $('#settings').hidden = !view.showingSettings;
-  $('#chart').hidden = !showingChart;
+  $('#reviews').hidden = !showingReviews;
   if (view.showingSettings) {
     renderSettings();
     $('#settingsScroll').scrollTop = settingsTop;
-  } else if (showingChart) {
-    renderChart();
+  } else if (showingReviews) {
+    renderReviews();
+    $('#reviewsList').scrollTop = reviewsTop;
   } else {
     renderHeader();
     renderSearch();
@@ -1239,21 +1088,22 @@ document.addEventListener('keydown', (event) => {
   if (listShortcut(event, key)) return;
   if (event.key === 'Escape') {
     if (!$('#menu').hidden) closeMenu({ returnFocus: true });
-    else if (view.showingSearch) toggleSearch(false);
+    // 설정·내 리뷰 화면이 보이면 그 뒤에 숨은 검색칸보다 먼저 닫는다.
     else if (view.showingSettings) bridge.action('setShowingSettings', false);
-    else if (view.showingChart) bridge.action('setShowingChart', false);
+    else if (view.showingReviews) bridge.action('setShowingReviews', false);
+    else if (view.showingSearch) toggleSearch(false);
     else bridge.action('hidePanel');
   }
 });
 
 /**
- * 목록 단축키: J/K·↑/↓ 옮기기, E 읽음, S 나중에, / 검색. 글을 쓰는 중이나 메뉴·설정·차트를 볼 때는 쓰지 않는다.
+ * 목록 단축키: J/K·↑/↓ 옮기기, E 읽음, S 나중에, / 검색. 글을 쓰는 중이나 메뉴·설정·내 리뷰를 볼 때는 쓰지 않는다.
  * ↑/↓는 목록 항목에 초점이 있을 때만 쓴다(칩·메뉴의 화살표를 빼앗지 않게).
  * @returns {boolean} 처리했는지
  */
 function listShortcut(event, key) {
   if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input, textarea') || !$('#menu').hidden) return false;
-  if (view.showingSettings || view.showingChart || view.showsOnboarding) return false;
+  if (view.showingSettings || view.showingReviews || view.showsOnboarding) return false;
   const rows = [...document.querySelectorAll('.list .row-item')];
   const current = event.target.closest('.row-wrap')?.querySelector('.row-item') || null;
   const onRow = rows.includes(current);

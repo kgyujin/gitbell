@@ -51,6 +51,10 @@ test('확인: 읽지 못한 저장소는 다음에 그때부터 다시 읽는다
   assert.deepEqual(first.state.retrySince, { 'o/b': '2026-11-09T11:40:00Z' });
 
   api.replace('repos/o/b/activity', []);
+  // 최근 댓글 한 쪽(30개)이 모두 새 댓글이면 빠뜨리지 않게 저장소마다 다시 읽기 시작할 시각(since)으로 다시 읽는다.
+  const busy = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, created_at: '2026-11-09T12:29:00Z', html_url: 'h', issue_url: 'u', body: '', user: { login: 'amy' } }));
+  api.replace('repos/o/a/issues/comments', busy);
+  api.replace('repos/o/b/issues/comments', busy);
   const second = await Poller.refresh(api, first.state, { now: '2026-11-09T12:30:00Z', includeOwn: false });
   assert.ok(api.paths.some((p) => p.startsWith('repos/o/b/issues/comments?since=2026-11-09T11:40:00Z')));
   assert.ok(api.paths.some((p) => p.startsWith('repos/o/a/issues/comments?since=2026-11-09T11:50:00Z')));
@@ -129,4 +133,25 @@ test('요청 줄이기: 한도가 넉넉하지 않으면 push 커밋 제목을 �
   api.remaining = () => 120;
   await Poller.refresh(api, state('2026-11-09T11:58:00Z'), { now: '2026-11-09T12:00:00Z', includeOwn: false });
   assert.equal(api.paths.filter((p) => p.includes('/compare/') || p.includes('/commits/')).length, 0);
+});
+
+test('확인: 댓글은 늘 같은 주소로 읽고(304를 받게), 한 쪽이 모두 새 댓글일 때만 since로 다시 읽어 빠뜨리지 않는다', async () => {
+  const comment = (id, at) => ({ id, created_at: at, html_url: `https://github.com/o/a/issues/1#c${id}`,
+    issue_url: 'https://api.github.com/repos/o/a/issues/1', body: `c${id}`, user: { login: 'amy' } });
+  const api = github('2026-11-09T12:00:00Z');
+  // 조용한 저장소: 최근 30개 중 since(11:50) 앞의 것이 있으면 그것으로 충분하다.
+  const quiet = [comment(31, '2026-11-09T11:59:00Z'), ...Array.from({ length: 29 }, (_, i) => comment(i + 1, '2026-11-09T09:00:00Z'))];
+  api.replace('repos/o/a/issues/comments', quiet);
+  const first = await Poller.refresh(api, state('2026-11-09T12:00:00Z'), { now: '2026-11-09T12:00:00Z', includeOwn: false });
+  assert.deepEqual(first.newEvents.filter((e) => e.repo === 'o/a').map((e) => e.title), ['c31']);
+  assert.ok(!api.paths.some((p) => p.includes('comments?since=')), api.paths.join('\n'));
+
+  // 바쁜 저장소: 최근 30개가 모두 since 뒤라 더 있을 수 있다 → since로 다시 읽어 31번째 댓글도 잡는다.
+  const busy = Array.from({ length: 31 }, (_, i) => comment(100 + i, '2026-11-09T12:01:00Z'));
+  // 가짜는 앞부분이 맞는 첫 경로로 답하고 replace는 맨 앞에 넣으므로, 더 긴 since 경로를 나중에 넣는다.
+  api.replace('repos/o/a/issues/comments', busy.slice(0, 30));
+  api.replace('repos/o/a/issues/comments?since=', busy);
+  const second = await Poller.refresh(api, first.state, { now: '2026-11-09T12:02:00Z', includeOwn: false });
+  assert.ok(api.paths.some((p) => p.startsWith('repos/o/a/issues/comments?since=')));
+  assert.equal(second.newEvents.filter((e) => e.repo === 'o/a').length, 31);
 });

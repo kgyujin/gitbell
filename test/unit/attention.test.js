@@ -92,6 +92,4 @@ test('앱: 리뷰 요청이 오면 알리고, 읽어도 맨 위에 남다가, �
   await model.refresh();
   assert.deepEqual(waiting(), ['comment#5'], '리뷰 요청이 끝나면 빠지고, 내 PR 댓글이 들어온다');
   assert.equal(model.state.history.find((e) => e.kind === 'comment').mentionsMe, true);
-  assert.equal(model.state.daily && Object.values(model.state.daily).flatMap(Object.values).reduce((sum, c) => sum + c[1], 0), 1,
-    '리뷰 요청은 활동 통계에 세지 않는다');
 });

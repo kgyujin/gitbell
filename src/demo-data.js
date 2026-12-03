@@ -3,36 +3,6 @@
 
 const { makeEvent } = require('./core/models');
 const { createState } = require('./core/watch-state');
-const { dailyFromHistory, localDate } = require('./core/activity-stats');
-
-const DEMO_REPOS = ['acme/web', 'acme/api', 'acme/design-system'];
-
-/**
- * 활동 잔디·막대가 비어 보이지 않게 지난 6개월의 날짜별 합계를 채운다. 매번 같은 그림이 나오게 난수 대신
- * 정해진 수열을 쓴다(스크린숏·테스트가 흔들리지 않게). 평일은 많고 주말은 적다. 오늘·어제는 기록(history)으로 센다.
- */
-function demoDaily(now, history) {
-  const daily = dailyFromHistory(history);
-  let seed = 7;
-  const next = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  for (let offset = 2; offset < 27 * 7; offset += 1) {
-    const day = new Date(today);
-    day.setDate(today.getDate() - offset);
-    const weekend = day.getDay() === 0 || day.getDay() === 6;
-    const busy = next();
-    if (busy < (weekend ? 0.7 : 0.15)) continue;
-    const repos = {};
-    for (const repo of DEMO_REPOS) {
-      const scale = weekend ? 1 : 3;
-      const counts = [Math.floor(next() * scale), Math.floor(next() * scale * 1.5), Math.floor(next() * scale * 2), 0, Math.floor(next() * 1.2), 0];
-      if (counts.some(Boolean)) repos[repo] = counts;
-    }
-    daily[localDate(day.getTime())] = repos;
-  }
-  return daily;
-}
 
 function demoState(now = Date.now()) {
   const ago = (minutes) => new Date(now - minutes * 60 * 1000).toISOString();
@@ -74,7 +44,22 @@ function demoState(now = Date.now()) {
   tomorrow.setHours(9, 0, 0, 0);
   state.snoozed = { 8: { until: tomorrow.toISOString() } };
   state.lastSeenAt = ago(30);
-  state.daily = demoDaily(now, state.history);
+  // '내 리뷰': 리뷰할 수 있는 열린 PR과 내가 리뷰한 PR(하나는 리뷰 뒤 새 커밋이 들어왔다).
+  const pull = (repo, number, title, author, minutes, headSha = 'head') => ({ number, title, url: url(`${repo}/pull/${number}`),
+    author, avatar: null, updatedAt: ago(minutes), headSha });
+  state.openPulls = {
+    'acme/api': [pull('acme/api', 345, 'Cache user sessions in Redis', 'jun', 8), pull('acme/api', 342, 'Add rate limiting to public endpoints', 'jun', 12),
+      pull('acme/api', 340, 'Return 429 with Retry-After', 'mina', 60 * 3)],
+    'acme/design-system': [pull('acme/design-system', 58, 'Spacing scale v2', 'lee', 40, 'new'),
+      pull('acme/design-system', 56, 'New color tokens for charts', 'lee', 60 * 22)],
+  };
+  const review = (repo, number, title, author, state, minutes, extra = {}) => [`${repo}#${number}`, { repo, number, title,
+    url: url(`${repo}/pull/${number}`), author, state, at: ago(minutes), commit: 'head', headSha: 'head', closedAs: null, ...extra }];
+  state.myReviews = Object.fromEntries([
+    review('acme/design-system', 58, 'Spacing scale v2', 'lee', 'COMMENTED', 60 * 5, { headSha: 'new' }),
+    review('acme/api', 340, 'Return 429 with Retry-After', 'mina', 'CHANGES_REQUESTED', 60 * 26),
+    review('acme/web', 126, 'Prefetch search results on hover', 'sora', 'APPROVED', 60 * 50, { closedAs: 'merged' }),
+  ]);
   return state;
 }
 

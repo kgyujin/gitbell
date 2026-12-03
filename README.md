@@ -97,6 +97,19 @@ Review requests, @mentions and reviews or comments on your own pull requests are
 
 Above the list, **N new since you last looked** counts what arrived since you last opened the panel, by type. Click a chip to see just those, and a **You looked up to here** line marks where you left off.
 
+### My reviews
+
+<img src="docs/readme/reviews-en.png" alt="My reviews: pull requests you can review, with the review request first, then pull requests you reviewed, one flagged with New commits" width="360" align="right">
+
+The eye button in the header opens **My reviews**, a quick way to keep track of your review work:
+
+- **Pull requests you can review.** Open pull requests by others that you haven't reviewed yet. Drafts are left out, and the ones where your review is requested come first.
+- **Pull requests you reviewed.** Your last 30 days of reviews, with where you left them (approved, changes requested, commented). When new commits arrive after your review, it says **New commits** so you know to look again. Merged and closed ones are marked too.
+
+The first time GitBell checks a repository, it reads the reviews on its recent pull requests with a single query, so the lists are right from the start. After that it uses only what it already reads on each check (the 30 most recently updated pull requests in each repository and the reviews on the ones that changed), so it costs no extra API calls and uses no AI.
+
+<br clear="right">
+
 ### Later
 
 <img src="docs/readme/snooze-en.png" alt="The Remind me menu: In 1 hour, This evening (6 PM), Tomorrow morning (9 AM), When there is new activity" width="360" align="right">
@@ -160,7 +173,6 @@ Use a set of filters often? Click **Save view**, give it a name, and it becomes 
 - **Less noise.** Your own activity is hidden by default, and bot activity can be too.
 - **Undo.** Marked a whole group as read by mistake? Undo with <kbd>⌘</kbd> <kbd>Z</kbd> / <kbd>Ctrl</kbd> <kbd>Z</kbd>.
 - **Read state in sync with GitHub.** PRs and issues you read on GitHub turn read in GitBell. Once you've read all of a PR's or issue's activity in GitBell, its GitHub notification is marked read too. That happens after a few seconds, so you have time to undo, because GitHub can't mark a notification unread again. Activity with no GitHub notification, like pushes, is tracked on this computer only.
-- **Activity chart.** The chart button shows the last 7 days by type, a 6-month activity grid and your most active repositories.
 
 ### Settings, in three tabs
 
@@ -189,11 +201,11 @@ GitBell follows your system's light or dark appearance and language (English or 
 | Open settings | <kbd>⌘</kbd> <kbd>,</kbd> (Windows: <kbd>Ctrl</kbd> <kbd>,</kbd>) |
 | Undo "Mark as read" | <kbd>⌘</kbd> <kbd>Z</kbd> (Windows: <kbd>Ctrl</kbd> <kbd>Z</kbd>) |
 | Right-click menu | <kbd>Shift</kbd> <kbd>F10</kbd> (Windows) |
-| Close search, settings or the panel | <kbd>Esc</kbd> |
+| Close search, settings, My reviews or the panel | <kbd>Esc</kbd> |
 
 ## How it checks GitHub
 
-GitBell checks every few minutes (1, 2, 5, 10 or 15; default 2) and tries hard not to use up your [API rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api):
+GitBell checks every few minutes (1, 2, 5, 10 or 15; default 1) and tries hard not to use up your [API rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api):
 
 - **Only what changed.** A repository is read right away when it gets a push or a notification. Quiet repositories are checked again every 15 minutes.
 - **Conditional requests.** Unchanged responses come back as `304 Not Modified`, which GitHub doesn't count against your limit.

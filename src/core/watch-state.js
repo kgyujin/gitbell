@@ -3,7 +3,6 @@
 'use strict';
 
 const { time } = require('./models');
-const Stats = require('./activity-stats');
 
 const CURRENT_VERSION = 2;
 
@@ -49,26 +48,23 @@ const DEFAULT_CONFIG = Object.freeze({
  *   syncedAt: GitBell이 GitHub에서 읽음으로 바꾼 시각(그 읽음을 다시 GitBell에 반영하지 않으려고 둔다).
  */
 /**
- * daily: 날짜별 활동 합계(활동 통계용, activity-stats.js). 목록 기록과 달리 150개로 줄지 않고 6개월치를 남긴다.
- * dailyStartedAt: GitBell이 날짜별 합계를 직접 세기 시작한 때. 그 전 날짜는 GitHub에서 불러와 채운다(backfill.js).
- * backfill: 지난 날짜를 불러온 기록 {doneAt}. 없으면 아직 불러오지 않았다.
- */
-/**
  * reviewRequests: 저장소별로 지금 내 리뷰를 기다리는 PR(Attention.mergeReviewRequests).
  * snoozed: '나중에' 미룬 항목 { id: {until} }. until: 다시 보일 시각(ISO, null이면 같은 PR·이슈에 새 활동이 생길 때까지).
  * lastSeenAt: 패널을 마지막으로 닫은 시각('마지막으로 본 뒤' 요약). digestAt: 하루 요약 알림을 마지막으로 보낸 시각.
  * missedWhileQuiet: 알림을 쉬는 동안 알리지 않은 항목 id(다시 시작할 때 요약 알림 하나로 알린다).
+ * openPulls: 저장소별로 다른 사람이 연 열린 PR(초안 제외). myReviews: 내가 리뷰한 PR {'owner/repo#번호': {...}}. '내 리뷰'에 쓴다(my-reviews.js).
+ * reviewsKnown: 목록에 있는 PR의 리뷰를 한 번 다 읽어 '내 리뷰'를 채운 저장소 {repo: 시각}(Poller.seedReviews).
  */
 function createState() {
-  return { version: CURRENT_VERSION, me: '', lastChecked: null, seen: {}, history: [], checkedRepos: [], retrySince: {}, lastRead: {}, threads: {}, daily: {},
-    dailyStartedAt: null, backfill: null, reviewRequests: {}, snoozed: {}, lastSeenAt: null, digestAt: null, missedWhileQuiet: [] };
+  return { version: CURRENT_VERSION, me: '', lastChecked: null, seen: {}, history: [], checkedRepos: [], retrySince: {}, lastRead: {}, threads: {},
+    reviewRequests: {}, snoozed: {}, lastSeenAt: null, digestAt: null, missedWhileQuiet: [],
+    openPulls: {}, myReviews: {}, reviewsKnown: {} };
 }
 
 /**
  * 형식이 다르거나 망가진 상태면 로그인 이름만 남기고 비운다. 시각이 망가진 값은 버린다(확인마다 오류로 멈추지 않게).
- * @param {string} [now]  ISO 시각(언제부터 셌는지 모르는 예전 상태에 쓴다)
  */
-function migrated(state, now = new Date().toISOString()) {
+function migrated(state) {
   if (state && state.version === CURRENT_VERSION && Array.isArray(state.history)) {
     const valid = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value));
     const merged = { ...createState(), ...state };
@@ -77,11 +73,10 @@ function migrated(state, now = new Date().toISOString()) {
     merged.retrySince = Object.fromEntries(Object.entries(merged.retrySince || {}).filter(([, value]) => valid(value)));
     merged.lastRead = Object.fromEntries(Object.entries(merged.lastRead || {}).filter(([, value]) => valid(value)));
     merged.threads = merged.threads && typeof merged.threads === 'object' ? merged.threads : {};
-    // 날짜별 합계가 없던 예전 상태는 남아 있는 기록으로 채운다.
-    merged.daily = Stats.sanitizeDaily(state.daily) || Stats.dailyFromHistory(merged.history);
-    // 이미 쓰던 상태인데 언제부터 셌는지 모르면 지금부터 센 것으로 본다(그 전 날짜는 GitHub에서 불러온다).
-    if (!valid(merged.dailyStartedAt)) merged.dailyStartedAt = merged.lastChecked ? now : null;
-    if (!merged.backfill || !valid(merged.backfill.doneAt)) merged.backfill = null;
+    // 0.7.0까지 있던 활동 차트의 날짜별 합계는 더 쓰지 않는다.
+    delete merged.daily;
+    delete merged.dailyStartedAt;
+    delete merged.backfill;
     const object = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
     merged.reviewRequests = Object.fromEntries(Object.entries(object(merged.reviewRequests))
       .map(([repo, list]) => [repo, Array.isArray(list) ? list.filter((r) => r && Number.isInteger(r.number) && valid(r.updatedAt)) : []])
@@ -91,6 +86,12 @@ function migrated(state, now = new Date().toISOString()) {
     if (!valid(merged.lastSeenAt)) merged.lastSeenAt = null;
     if (!valid(merged.digestAt)) merged.digestAt = null;
     merged.missedWhileQuiet = Array.isArray(merged.missedWhileQuiet) ? merged.missedWhileQuiet.filter((id) => typeof id === 'string') : [];
+    merged.openPulls = Object.fromEntries(Object.entries(object(merged.openPulls))
+      .map(([repo, list]) => [repo, Array.isArray(list) ? list.filter((p) => p && Number.isInteger(p.number) && valid(p.updatedAt)) : []])
+      .filter(([, list]) => list.length));
+    merged.myReviews = Object.fromEntries(Object.entries(object(merged.myReviews))
+      .filter(([, r]) => r && typeof r.repo === 'string' && Number.isInteger(r.number) && valid(r.at)));
+    merged.reviewsKnown = Object.fromEntries(Object.entries(object(merged.reviewsKnown)).filter(([, value]) => valid(value)));
     return merged;
   }
   const fresh = createState();
@@ -134,12 +135,8 @@ function apply(state, events, { now, includeOwn, config = DEFAULT_CONFIG }) {
     // includeOwn이어도 내 활동은 읽음으로 넣고 알리지 않는다(내가 한 일을 나에게 알릴 까닭이 없다).
     const event = { ...original, isUnread: !isFirstRun && !own };
     state.history.push(event);
-    // 리뷰 요청은 누가 한 활동이 아니라 기다리는 상태라 활동 통계에 세지 않는다.
-    if (event.kind !== 'reviewRequested') Stats.addToDaily(state.daily || (state.daily = {}), event);
     if (event.isUnread) toNotify.push(event);
   }
-  Stats.pruneDaily(state.daily || (state.daily = {}), now);
-  if (!state.dailyStartedAt) state.dailyStartedAt = now;
   // 시계가 잠깐 앞으로 뛰어도(며칠 뒤) 본 항목을 지우지 않게, 지난 확인 시각과 지금 중 이른 쪽을 기준으로 지운다.
   const reference = state.lastChecked ? Math.min(time(state.lastChecked), time(now)) : time(now);
   const cutoff = reference - config.seenRetention;

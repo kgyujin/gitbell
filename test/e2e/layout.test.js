@@ -56,6 +56,19 @@ const STATES = {
     view = { ...view, showsOnboarding: true };
     render();
   },
+  // '내 리뷰': 긴 저장소·제목·로그인과 새 커밋 표시가 줄 밖으로 넘치면 안 된다.
+  reviews: () => {
+    const long = { repo: 'some-organization/very-long-repository-name-for-layout-testing', number: 12345,
+      title: 'A very long pull request title that should wrap or truncate nicely without breaking the layout of the row',
+      author: 'someone-with-a-really-long-login-name', avatar: null, updatedAt: new Date().toISOString() };
+    view = { ...view, showingReviews: true, reviews: {
+      reviewable: [{ ...long, requested: true }, { ...long, number: 7, requested: false }],
+      // 한 줄에 상태·로그인·새 커밋 표시가 다 들어가지 않는 긴 로그인.
+      reviewed: [{ ...long, author: 'someone-with-a-really-long-login-name-that-goes-on-and-on', state: 'CHANGES_REQUESTED', at: long.updatedAt, newCommits: true, closedAs: null },
+        { ...long, number: 8, state: 'APPROVED', at: long.updatedAt, newCommits: false, closedAs: 'merged' }] } };
+    render();
+  },
+  reviewsEmpty: () => { view = { ...view, showingReviews: true, reviews: { reviewable: [], reviewed: [] } }; render(); },
   repoMenu: () => document.querySelector('[data-ui="repoMenu"]').click(),
   sortMenu: () => document.querySelector('[data-ui="sortMenu"]').click(),
 };
