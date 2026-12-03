@@ -39,7 +39,7 @@ const URLS = Object.freeze({
 
 function defaultSettings() {
   return {
-    refreshMinutes: 2,
+    refreshMinutes: 1,
     includeOwnActivity: false,
     showsCountInTray: true,
     notificationPrefs: Prefs.notificationPreferences(),

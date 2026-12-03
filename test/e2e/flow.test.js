@@ -104,7 +104,7 @@ test('연결부터 새 활동까지', async (t) => {
   await window.keyboard.press('ControlOrMeta+,');
   await window.getByRole('tab', { name: 'General' }).click();
   assert.ok(await window.getByText('Connected with a personal access token · @me').isVisible());
-  assert.equal(await window.locator('[data-action="setRefreshMinutes"].selected').textContent(), '2 min', '기본 확인 간격');
+  assert.equal(await window.locator('[data-action="setRefreshMinutes"].selected').textContent(), '1 min', '기본 확인 간격');
   await window.getByRole('radio', { name: '5 min', exact: true }).click();
   await window.waitForFunction(() => document.querySelector('[data-action="setRefreshMinutes"].selected').textContent === '5 min');
   assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).refreshMinutes, 5);

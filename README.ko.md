@@ -205,7 +205,7 @@ GitBell은 시스템의 밝은·어두운 화면과 언어(한국어·영어)를
 
 ## GitHub을 확인하는 방법
 
-GitBell은 몇 분마다(1·2·5·10·15분, 기본 2분) 확인하면서 [API 한도](https://docs.github.com/ko/rest/using-the-rest-api/rate-limits-for-the-rest-api)를 아껴 씁니다.
+GitBell은 몇 분마다(1·2·5·10·15분, 기본 1분) 확인하면서 [API 한도](https://docs.github.com/ko/rest/using-the-rest-api/rate-limits-for-the-rest-api)를 아껴 씁니다.
 
 - **바뀐 것만.** 새 push나 알림함 소식이 온 저장소는 바로 읽고, 조용한 저장소는 15분마다 한 번 읽습니다.
 - **조건부 요청.** 바뀌지 않은 응답은 `304 Not Modified`로 받습니다. GitHub은 이 응답을 한도에 세지 않습니다.

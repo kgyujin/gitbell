@@ -205,7 +205,7 @@ GitBell follows your system's light or dark appearance and language (English or 
 
 ## How it checks GitHub
 
-GitBell checks every few minutes (1, 2, 5, 10 or 15; default 2) and tries hard not to use up your [API rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api):
+GitBell checks every few minutes (1, 2, 5, 10 or 15; default 1) and tries hard not to use up your [API rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api):
 
 - **Only what changed.** A repository is read right away when it gets a push or a notification. Quiet repositories are checked again every 15 minutes.
 - **Conditional requests.** Unchanged responses come back as `304 Not Modified`, which GitHub doesn't count against your limit.
