@@ -1,14 +1,18 @@
 // 트레이 아이콘을 canvas로 그린다. 고양이 귀 달린 종(안 읽은 것이 있으면 속을 채운다) · 안 읽은 수 배지(또는 점) · 연결 문제면 사선.
-// 16px(100%)와 32px(200%) 두 크기를 그려 주 프로세스에 넘긴다.
+// 1배와 2배(레티나·200%) 두 크기를 그려 주 프로세스에 넘긴다(macOS 18pt, 그 밖은 16px).
 'use strict';
 
 /**
- * 고양이 귀 달린 종을 한 윤곽으로 그린다(24칸). 16px에서도 귀가 보이게 앱 아이콘보다 귀를 크고 뾰족하게 했다.
+ * 고양이 귀 달린 종을 한 윤곽으로 그린다(24칸). 앱 아이콘(assets/icon.png)의 종 윤곽을 그대로 따고,
+ * 메뉴 막대 크기에서도 귀가 보이게 머리 위로 나온 귀만 세로로 2배 늘렸다.
  * 귀가 종 윤곽의 일부라 속을 비운 모양에서는 귀 안쪽도 비고, 안 읽은 것이 있어 채우면 귀도 함께 채워진다.
  */
-const CAT_BELL = 'M6.5 10C6.5 7.4 6.7 5.9 7.2 4.8L6 0.7L10.4 3.4Q12 2.9 13.6 3.4L18 0.7L16.8 4.8'
-  + 'C17.3 5.9 17.5 7.4 17.5 10C17.5 15.2 21 17.5 21 17.5H3S6.5 15.2 6.5 10Z';
-const CLAPPER = 'M10.3 20.6a1.94 1.94 0 0 0 3.4 0';
+const CAT_BELL = 'M3 18.14L3.78 17.36L4.21 16.76L5.15 14.61L5.58 12.63L5.84 8.92L6.01 8.06L6.88 6.25L6.96 1.52L7.22 1L7.56 1'
+  + 'L10.32 3.76L11.61 3.24L13.08 3.41L13.68 3.76L16.18 1.17L16.69 1L16.95 1.34L17.04 6.25L17.73 7.46L18.07 8.67'
+  + 'L18.33 12.37L18.67 14.18L19.11 15.47L19.79 16.85L20.22 17.45L21 18.22L21 18.74H3Z';
+const CLAPPER = 'M10.3 20.34a1.75 1.75 0 0 0 3.4 0';
+/** 선 굵기(24칸 기준). 귀 안쪽이 메워지지 않게 앱의 다른 선 아이콘(2)보다 조금 가늘다. */
+const LINE_WIDTH = 1.5;
 const BADGE_COLOR = '#e5484d';
 
 /**
@@ -29,7 +33,7 @@ function drawTrayIcon(canvas, size, { unread, showsCount, hasProblem, dark, temp
   ctx.fillStyle = color;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = LINE_WIDTH;
   const bell = new Path2D(CAT_BELL);
   // 안 읽은 것이 있으면 종 속을 채운다(수를 끈 사람도 한눈에 안다).
   if (unread > 0 && !hasProblem) ctx.fill(bell);
@@ -44,7 +48,7 @@ function drawTrayIcon(canvas, size, { unread, showsCount, hasProblem, dark, temp
     ctx.lineTo(21, 21);
     ctx.stroke();
     ctx.globalCompositeOperation = 'source-over';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = LINE_WIDTH;
     ctx.stroke();
   }
   ctx.restore();
@@ -96,5 +100,7 @@ function badge(ctx, centerX, centerY, halfWidth, halfHeight, color = BADGE_COLOR
 }
 
 function drawTrayIcons(canvas, request) {
-  return { x1: drawTrayIcon(canvas, 16, request), x2: drawTrayIcon(canvas, 32, request) };
+  // macOS 메뉴 막대는 다른 아이콘이 16pt보다 커서 18pt로 그린다. Windows·Linux 트레이는 16px이 표준이다.
+  const size = request.template ? 18 : 16;
+  return { x1: drawTrayIcon(canvas, size, request), x2: drawTrayIcon(canvas, size * 2, request) };
 }

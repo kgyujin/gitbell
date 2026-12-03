@@ -101,8 +101,8 @@ function brandLogo() {
   return `<svg class="brand-logo" viewBox="0 0 24 24" aria-hidden="true">
     <defs><linearGradient id="brandFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b7cf8"/><stop offset="1" stop-color="#6a50d6"/></linearGradient></defs>
     <rect width="24" height="24" rx="6" fill="url(#brandFill)"/>
-    <g transform="translate(4.2 4.8) scale(0.65)" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-linecap="round">
-      <path d="${CAT_BELL}" stroke-width="1"/><path d="${CLAPPER}" fill="none" stroke-width="2.6"/></g></svg>`;
+    <g transform="translate(4.2 4.5) scale(0.65)" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-linecap="round">
+      <path d="${CAT_BELL}" stroke-width="1"/><path d="${CLAPPER}Z" stroke-width="1"/></g></svg>`;
 }
 
 function renderHeader() {
