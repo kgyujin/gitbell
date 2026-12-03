@@ -122,3 +122,48 @@ test('앱: 확인하면 리뷰할 수 있는 PR과 내가 리뷰한 PR이 생기
   model.setShowingReviews(false);
   assert.equal(model.viewModel().reviews, null, '안 볼 때는 만들지 않는다');
 });
+
+test('앱: 처음 확인하는 저장소는 목록에 있는 남의 PR 리뷰를 GraphQL 한 번으로 읽어 오래전 리뷰도 안다(한 번뿐, 실패하면 다음에)', async () => {
+  const clock = clockAt(NOW);
+  const gh = fakeGitHub(clock);
+  for (const item of gh.pulls) item.state = 'open';
+  gh.pulls.push({ ...gh.pulls[1], number: 7, title: 'PR 7', html_url: 'https://github.com/o/r/pull/7' });
+  // #6은 일주일 전에 리뷰했고 그 뒤로 바뀌지 않았다(평소 확인은 바뀐 PR의 리뷰만 읽어 모른다).
+  gh.reviews[6] = [review('me', 'APPROVED', '2026-11-19T00:00:00Z')];
+  const queries = [];
+  let failNext = true;
+  const model = makeModel(gh, clock);
+  const createAPI = model.deps.createAPI;
+  model.deps.createAPI = (token) => ({
+    ...createAPI(token),
+    graphql: async (query) => {
+      queries.push(query);
+      if (failNext) { failNext = false; throw new Error('잠깐 실패'); }
+      const node = (r) => ({ databaseId: r.id, state: r.state, body: '', submittedAt: r.submitted_at, url: 'u', commit: { oid: r.commit_id },
+        author: { __typename: 'User', login: r.user.login } });
+      const numbers = [...query.matchAll(/p(\d+): pullRequest/g)].map((m) => Number(m[1]));
+      return { repository: Object.fromEntries(numbers.map((n) => [`p${n}`, { reviews: { nodes: (gh.reviews[n] || []).map(node) } }])) };
+    },
+  });
+  model.setShowingReviews(true);
+
+  await model.refresh();
+  assert.equal(queries.length, 1);
+  assert.deepEqual(keys(model.viewModel().reviews.reviewable), ['o/r#6', 'o/r#7'], '실패하면 아직 모른다');
+  assert.deepEqual(model.state.reviewsKnown, {});
+
+  clock.advance(5);
+  await model.refresh();
+  assert.equal(queries.length, 2, '다음 확인에서 다시 한다');
+  assert.match(queries[1], /p6: pullRequest/);
+  assert.match(queries[1], /p7: pullRequest/);
+  assert.doesNotMatch(queries[1], /p5: pullRequest/, '내 PR은 묻지 않는다');
+  const { reviewable, reviewed } = model.viewModel().reviews;
+  assert.deepEqual(keys(reviewable), ['o/r#7']);
+  assert.deepEqual(keys(reviewed), ['o/r#6']);
+  assert.deepEqual(Object.keys(model.state.reviewsKnown), ['o/r']);
+
+  clock.advance(5);
+  await model.refresh();
+  assert.equal(queries.length, 2, '한 번 채운 저장소는 다시 묻지 않는다');
+});

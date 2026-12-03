@@ -110,6 +110,7 @@ async function refresh(api, current, { now, includeOwn, readAll = false, config 
   for (const event of state.history) {
     if (event.kind === 'reviewRequested' && event.isUnread && resolved.has(`${event.repo}#${event.number}`)) event.isUnread = false;
   }
+  if (!budgetLow()) await seedReviews(api, state, read, config, now);
   MyReviews.update(state, read, state.me, now);
   const newEvents = WatchState.apply(state, [...events, ...requests.events], { now, includeOwn, config });
   if (notifications) WatchState.rememberThreads(state, notifications);
@@ -132,6 +133,30 @@ async function refresh(api, current, { now, includeOwn, readAll = false, config 
  * 저장소들을 읽는다. sinceFor(repo): 저장소마다 읽기 시작할 시각(지난번에 실패한 저장소는 더 앞부터 읽는다).
  * 문자열 하나를 주면 모든 저장소에 같은 시각을 쓴다.
  */
+/**
+ * '내 리뷰'를 처음부터 맞게: 아직 리뷰 기록을 채우지 않은 저장소는 목록에 있는 남의 PR 리뷰를 GraphQL 질의 한 번으로 읽는다.
+ * 저장소마다 한 번뿐이고(state.reviewsKnown), 그 뒤로는 바뀐 PR의 리뷰만 읽는다. 실패하면 다음 확인에서 다시 한다.
+ * PR마다 REST로 읽어야 하는 경우(GraphQL을 쓸 수 없음)는 요청이 많아 하지 않는다.
+ */
+async function seedReviews(api, state, read, config, now) {
+  if (typeof api.graphql !== 'function' || !state.me) return;
+  const known = state.reviewsKnown || (state.reviewsKnown = {});
+  const pending = Object.keys(read).filter((repo) => !known[repo]);
+  await inChunks(pending, config.maxConcurrentRepos, async (repo) => {
+    const { pulls, reviewsByPR = {} } = read[repo];
+    const numbers = (pulls || []).filter((pull) => pull && !Object.hasOwn(reviewsByPR, pull.number)
+      && !(pull.user && typeof pull.user.login === 'string' && pull.user.login.toLowerCase() === state.me.toLowerCase()))
+      .map((pull) => pull.number);
+    try {
+      const fetched = numbers.length ? await reviewsByGraphQL(api, repo, numbers) : {};
+      read[repo] = { ...read[repo], reviewsByPR: { ...fetched, ...reviewsByPR } };
+      known[repo] = now;
+    } catch (error) {
+      if (error && error.kind === 'unauthorized') throw error;
+    }
+  });
+}
+
 async function collect(api, repos, sinceFor, config, { me = '', threadKeys = new Set() } = {}) {
   const sinceOf = typeof sinceFor === 'function' ? sinceFor : () => sinceFor;
   const events = [];

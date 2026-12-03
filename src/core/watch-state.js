@@ -53,11 +53,12 @@ const DEFAULT_CONFIG = Object.freeze({
  * lastSeenAt: 패널을 마지막으로 닫은 시각('마지막으로 본 뒤' 요약). digestAt: 하루 요약 알림을 마지막으로 보낸 시각.
  * missedWhileQuiet: 알림을 쉬는 동안 알리지 않은 항목 id(다시 시작할 때 요약 알림 하나로 알린다).
  * openPulls: 저장소별로 다른 사람이 연 열린 PR(초안 제외). myReviews: 내가 리뷰한 PR {'owner/repo#번호': {...}}. '내 리뷰'에 쓴다(my-reviews.js).
+ * reviewsKnown: 목록에 있는 PR의 리뷰를 한 번 다 읽어 '내 리뷰'를 채운 저장소 {repo: 시각}(Poller.seedReviews).
  */
 function createState() {
   return { version: CURRENT_VERSION, me: '', lastChecked: null, seen: {}, history: [], checkedRepos: [], retrySince: {}, lastRead: {}, threads: {},
     reviewRequests: {}, snoozed: {}, lastSeenAt: null, digestAt: null, missedWhileQuiet: [],
-    openPulls: {}, myReviews: {} };
+    openPulls: {}, myReviews: {}, reviewsKnown: {} };
 }
 
 /**
@@ -90,6 +91,7 @@ function migrated(state) {
       .filter(([, list]) => list.length));
     merged.myReviews = Object.fromEntries(Object.entries(object(merged.myReviews))
       .filter(([, r]) => r && typeof r.repo === 'string' && Number.isInteger(r.number) && valid(r.at)));
+    merged.reviewsKnown = Object.fromEntries(Object.entries(object(merged.reviewsKnown)).filter(([, value]) => valid(value)));
     return merged;
   }
   const fresh = createState();

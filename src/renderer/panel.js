@@ -601,7 +601,7 @@ function renderReviews() {
     <div class="list" id="reviewsList">
       ${reviewSection('reviewable', t('Pull requests you can review'), reviewable.length, toReview, t('Nothing to review right now'))}
       ${reviewSection('reviewed', t('Pull requests you reviewed'), reviewed.length, done, t('No reviews in the last 30 days'))}
-      <p class="secondary small review-note">${esc(t('From the 30 most recently updated pull requests in each repository GitBell checks. Reviews are known from the time GitBell sees the pull request change.'))}</p>
+      <p class="secondary small review-note">${esc(t('From the 30 most recently updated pull requests in each repository GitBell checks.'))}</p>
     </div>`;
 }
 

@@ -197,7 +197,7 @@
 "New commits" = "리뷰 뒤 새 커밋";
 "Nothing to review right now" = "지금 리뷰할 PR이 없습니다";
 "No reviews in the last 30 days" = "최근 30일 동안 리뷰한 PR이 없습니다";
-"From the 30 most recently updated pull requests in each repository GitBell checks. Reviews are known from the time GitBell sees the pull request change." = "GitBell이 확인하는 저장소마다 최근 바뀐 PR 30개에서 찾습니다. 내 리뷰는 GitBell이 그 PR의 변화를 본 뒤부터 압니다.";
+"From the 30 most recently updated pull requests in each repository GitBell checks." = "GitBell이 확인하는 저장소마다 최근 바뀐 PR 30개에서 찾습니다.";
 
 /* 새 버전 */
 "Download" = "내려받기";
