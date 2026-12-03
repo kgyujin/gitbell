@@ -24,7 +24,8 @@
   --teal: #19747a;
   --gray: #6e7781;
   /* 컨트롤 치수. 높이는 세 단계만 쓴다: 큰 것(아이콘 단추·입력칸·주 단추), 보통(칩·메뉴·알약 단추), 작은 것(작은 칩·고르기·키).
-     둥글기는 칩·알약처럼 켜고 끄는 것은 완전히 둥글게, 메뉴·입력·고르기 같은 네모난 컨트롤은 --radius로 맞춘다. */
+     둥글기: 단추·칩·메뉴·고르기·입력칸은 모두 --radius(살짝 둥근 네모), 숫자 배지·키·메뉴 항목 같은 작은 것은 --radius-sm.
+     켜기/끄기 스위치만 손잡이가 굴러가는 모양이라 둥글게 둔다. */
   --control-lg: 28px;
   --control-md: 24px;
   --control-sm: 20px;
@@ -138,7 +139,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
   font-size: 11px;
   font-weight: 700;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -192,7 +193,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
   gap: 4px;
   height: var(--control-md);
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: var(--radius);
   background: var(--card);
   border: 1px solid var(--border);
   font-size: 11px;
@@ -355,7 +356,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 .actor { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar { width: 14px; height: 14px; border-radius: 50%; flex: none; object-fit: cover; }
 .avatar.placeholder { background: color-mix(in srgb, var(--secondary) 30%, transparent); }
-.bot { display: inline-flex; align-items: center; height: 12px; font-size: 9px; font-weight: 600; padding: 0 4px; border-radius: 999px; background: var(--hover); }
+.bot { display: inline-flex; align-items: center; height: 12px; font-size: 9px; font-weight: 600; padding: 0 4px; border-radius: var(--radius-sm); background: var(--hover); }
 .unread-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-text); flex: none; }
 .mention { display: inline-grid; color: var(--purple); }
 .mention .icon { width: 11px; height: 11px; }
@@ -383,7 +384,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 /* 마지막으로 본 뒤 쌓인 소식과 '여기까지 봤어요' 구분선 */
 .since-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 14px; font-size: 11px; border-top: 1px solid var(--border); }
 .since-title { color: var(--secondary); margin-right: 2px; }
-.since-chip { display: inline-flex; align-items: center; gap: 4px; height: var(--control-sm); padding: 0 8px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); font-weight: 500; white-space: nowrap; }
+.since-chip { display: inline-flex; align-items: center; gap: 4px; height: var(--control-sm); padding: 0 8px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); font-weight: 500; white-space: nowrap; }
 .since-chip:hover { background: var(--hover); }
 .seen-divider { display: flex; align-items: center; gap: 8px; margin: 4px 14px; font-size: 10px; color: var(--accent-text); }
 .seen-divider::before, .seen-divider::after { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--accent) 40%, transparent); }
@@ -395,7 +396,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 .views { flex-wrap: wrap; gap: 4px; }
 .view-chip { display: inline-flex; align-items: center; }
 .view-count { margin-left: 2px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.85; }
-.view-delete { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--secondary); }
+.view-delete { display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-sm); color: var(--secondary); }
 .view-delete:hover { background: var(--hover); }
 .view-delete .icon { width: 11px; height: 11px; }
 .view-naming { display: inline-flex; align-items: center; gap: 6px; }
@@ -482,7 +483,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
   gap: 4px;
   height: var(--control-md);
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: var(--radius);
   background: var(--card);
   border: 1px solid var(--border);
   font-size: 11px;
@@ -646,7 +647,7 @@ kbd, .shortcut {
   font-size: 10px;
   font-weight: 600;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   color: var(--accent-text);
   background: color-mix(in srgb, var(--accent) 15%, transparent);
 }

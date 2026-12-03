@@ -532,7 +532,7 @@ function generalSettings(s) {
     <span class="subtitle">${esc(recordingShortcut ? t('Press the new shortcut. Esc cancels.') : t('Opens and closes the panel from any app'))}</span></span>
     <kbd class="shortcut${recordingShortcut ? ' recording' : ''}">${esc(recordingShortcut ? '…' : shortcutText(s.globalShortcut))}</kbd></div>
     <div class="row indent"><span class="spacer"></span>
-      ${s.globalShortcut ? `<button type="button" class="link" ${actionAttrs('setOptions', { globalShortcut: '' })}>${esc(t('Turn off'))}</button>` : ''}
+      ${s.globalShortcut ? `<button type="button" class="pill" ${actionAttrs('setOptions', { globalShortcut: '' })}>${esc(t('Turn off'))}</button>` : ''}
       <button type="button" class="pill" data-ui="recordShortcut">${esc(t('Change'))}</button></div>
     ${s.shortcutFailed && s.globalShortcut ? `<p class="error indent">${esc(t('Another app is using this shortcut. Choose a different one.'))}</p>` : ''}</div>`;
   const keysHelp = `<div class="setting-block small help"><p class="caption">${esc(t('In the list'))}</p>
