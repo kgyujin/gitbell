@@ -280,25 +280,32 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
   border-radius: 8px;
 }
 .row-item:hover { background: var(--hover); }
-/* 안 읽은 줄에 마우스를 올리거나 초점이 가면 ● 자리에 '읽음 표시' 단추가 나온다. */
+/* 줄에 마우스를 올리거나 초점이 가면 ● 자리에 '나중에'·'읽음 표시' 단추가 나온다. */
 .row-wrap { position: relative; }
-.row-read {
+.row-actions {
   position: absolute;
-  /* 가운데가 사라지는 ● 자리와 같게(오른쪽에서 14px + 점 반지름) 둔다. 그래야 마우스를 올려도 옆으로 튀지 않는다. */
+  /* 오른쪽 끝 단추가 사라지는 ● 자리와 같게(오른쪽에서 14px + 점 반지름) 둔다. 그래야 마우스를 올려도 옆으로 튀지 않는다. */
   right: 6.5px;
   bottom: 6px;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+}
+.row-action {
   display: grid;
   place-items: center;
   width: 22px;
   height: 22px;
   border-radius: 6px;
-  color: var(--accent-text);
-  opacity: 0;
+  color: var(--secondary);
+  background: var(--bg);
 }
-.row-read .icon { width: 15px; height: 15px; }
-.row-read:hover { background: var(--hover); }
-.row-wrap:hover .row-read, .row-read:focus-visible { opacity: 1; }
-.row-wrap:hover .unread-dot, .row-wrap:has(.row-read:focus-visible) .unread-dot { visibility: hidden; }
+.row-action.row-read { color: var(--accent-text); }
+.row-action .icon { width: 15px; height: 15px; }
+.row-action:hover { background: var(--hover); }
+.row-wrap:hover .row-actions, .row-actions:focus-within { opacity: 1; }
+.row-wrap:hover .unread-dot, .row-wrap:has(.row-actions:focus-within) .unread-dot,
+.row-wrap:hover .snooze-until, .row-wrap:has(.row-actions:focus-within) .snooze-until { visibility: hidden; }
 .row-wrap:hover .row-item { background: var(--hover); }
 
 .kind-badge {
@@ -334,6 +341,57 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 .avatar.placeholder { background: color-mix(in srgb, var(--secondary) 30%, transparent); }
 .bot { font-size: 9px; font-weight: 600; padding: 0 4px; border-radius: 999px; background: var(--hover); }
 .unread-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-text); flex: none; }
+.mention { display: inline-grid; color: var(--purple); }
+.mention .icon { width: 11px; height: 11px; }
+.snooze-until { font-size: 10px; color: var(--secondary); white-space: nowrap; }
+.snooze-until .icon { width: 10px; height: 10px; }
+
+/* 맨 위 '나를 기다리는 일'. 목록과 구분되게 옅은 보라 바탕을 깐다. */
+.pinned { background: color-mix(in srgb, var(--purple) 7%, transparent); padding-bottom: 4px; margin-bottom: 4px; }
+.pinned .pinned-header { background: color-mix(in srgb, var(--purple) 7%, var(--bg)); color: var(--purple); }
+.pinned-toggle { display: inline-flex; align-items: center; gap: 4px; color: var(--purple); font-weight: 600; }
+.pinned .row-action { background: color-mix(in srgb, var(--purple) 7%, var(--bg)); }
+.snoozed .section-header button { display: inline-flex; align-items: center; gap: 4px; }
+
+/* 마지막으로 본 뒤 쌓인 소식과 '여기까지 봤어요' 구분선 */
+.since-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 14px; font-size: 11px; border-top: 1px solid var(--border); }
+.since-title { color: var(--secondary); margin-right: 2px; }
+.since-chip { padding: 1px 7px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); white-space: nowrap; }
+.since-chip:hover { background: var(--hover); }
+.seen-divider { display: flex; align-items: center; gap: 8px; margin: 4px 14px; font-size: 10px; color: var(--accent-text); }
+.seen-divider::before, .seen-divider::after { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--accent) 40%, transparent); }
+
+.quiet-bar { display: flex; align-items: center; gap: 6px; padding: 6px 14px; font-size: 11px; background: color-mix(in srgb, var(--purple) 10%, transparent); }
+.quiet-bar > .icon { width: 12px; height: 12px; }
+
+/* 저장한 보기 */
+.views { flex-wrap: wrap; gap: 4px; }
+.view-chip { display: inline-flex; align-items: center; }
+.view-count { margin-left: 2px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.85; }
+.view-delete { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--secondary); }
+.view-delete:hover { background: var(--hover); }
+.view-delete .icon { width: 11px; height: 11px; }
+.view-naming { display: inline-flex; align-items: center; gap: 6px; }
+.view-name, .time-input {
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+.view-name { width: 140px; }
+
+/* 촘촘하게 보기: 한 줄에 색 점 · 저장소 · 제목 · 시간 */
+.compact .row-item { padding: 5px 8px; gap: 8px; align-items: center; }
+.compact .kind-badge { width: 8px; height: 8px; margin: 0; background: currentColor; }
+.compact .kind-badge .icon, .compact .meta, .compact .target, .compact .context > .spacer { display: none; }
+.compact .row-text { display: flex; align-items: baseline; gap: 6px; }
+.compact .context { display: contents; }
+.compact .repo { order: 1; max-width: 35%; }
+.compact .title { order: 2; flex: 1; min-width: 0; font-size: 12px; display: block; white-space: nowrap; text-overflow: ellipsis; }
+.compact .time { order: 3; color: var(--secondary); font-size: 11px; }
+.compact .row-actions { bottom: 50%; transform: translateY(50%); }
 
 .empty {
   /* 보통은 220px, 화면이 작으면 줄어든다(아래 띠·바닥 줄이 밀려나지 않게). */
@@ -504,6 +562,40 @@ code {
 .switch-row:not(.disabled):hover .switch { filter: brightness(1.08); }
 .switch.on .knob { left: 19px; background: #fff; }
 
+/* 설정 탭 */
+.tabs { display: flex; gap: 4px; padding: 8px 14px 0; border-bottom: 1px solid var(--border); }
+.tab { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-bottom: 2px solid transparent; color: var(--secondary); font-weight: 500; }
+.tab .icon { width: 13px; height: 13px; }
+.tab:hover { color: var(--text); }
+.tab.selected { color: var(--accent-text); border-bottom-color: var(--accent-text); font-weight: 600; }
+
+.segments.wide { display: grid; grid-template-columns: repeat(3, 1fr); margin-left: 24px; }
+.segments.wide .segment { text-align: center; padding: 5px 6px; }
+.segments.small .segment { padding: 2px 6px; font-size: 10px; }
+.wrap { flex-wrap: wrap; gap: 6px; }
+.days { display: flex; gap: 4px; margin-bottom: 6px; }
+.day { width: 30px; padding: 3px 0; text-align: center; border-radius: 5px; background: var(--card); font-size: 11px; }
+.day.selected { background: var(--accent); color: #fff; font-weight: 600; }
+.times { gap: 6px; padding: 2px 0 4px; }
+.repo-level { display: flex; align-items: center; gap: 6px; padding: 3px 0 3px 24px; font-size: 11px; }
+.repo-level-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.icon-button.tiny { width: 20px; height: 20px; }
+.icon-button.tiny .icon { width: 11px; height: 11px; }
+.plain-row { display: flex; align-items: center; gap: 8px; width: 100%; }
+.tray-count { padding-bottom: 8px; gap: 8px; }
+.help-grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; padding-left: 24px; color: var(--secondary); }
+.help .caption { margin-left: 24px; }
+.help-grid > kbd, .help-grid > code { justify-self: start; }
+kbd, .shortcut {
+  font: 11px/1.4 ui-monospace, "Cascadia Mono", Menlo, monospace;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  white-space: nowrap;
+}
+.shortcut.recording { border-color: var(--accent-text); color: var(--accent-text); }
+
 /* 간격 4px. 8px이면 영어에서 줄이 넘쳐 '1 / min'처럼 감겼다. */
 .segments { display: flex; gap: 4px; flex: none; }
 .segment { padding: 3px 7px; border-radius: 5px; background: var(--card); font-size: 11px; white-space: nowrap; }
@@ -538,6 +630,7 @@ code {
 .option .check { width: 10px; display: grid; color: var(--accent-text); }
 .option .check .icon { width: 10px; height: 10px; stroke-width: 3; }
 .option-text { display: grid; min-width: 0; }
+.menu-caption { margin: 4px 8px 2px; font-size: 10px; font-weight: 600; color: var(--secondary); }
 .option-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 화면 읽기 프로그램에만 읽히는 글(알림 띠가 바뀐 것을 알린다). */

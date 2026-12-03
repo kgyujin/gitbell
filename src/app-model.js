@@ -493,7 +493,11 @@ class AppModel {
     const allowed = ['category', 'repo', 'unreadOnly', 'mineOnly', 'sort', 'search'];
     for (const [key, value] of Object.entries(patch || {})) {
       if (!allowed.includes(key)) continue;
-      if (key === 'search') this.search = String(value || '');
+      if (key === 'search') {
+        this.search = String(value || '');
+        // 요약 줄처럼 검색어를 넣어 거르면 검색칸을 보여 무엇으로 걸렀는지 알게 한다.
+        if (this.search) this.showingSearch = true;
+      }
       else this.settings.query[key] = value;
     }
     this.settings = normalizeSettings(this.settings);
@@ -1041,7 +1045,9 @@ class AppModel {
   /** 시각을 '오늘 18:00', '내일 09:00', '11월 30일 09:00'처럼. */
   whenText(iso) {
     const { l10n } = this;
-    const day = l10n.dayTitle(iso);
+    const start = (value) => { const date = new Date(value); return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime(); };
+    const days = Math.round((start(iso) - start(this.deps.now())) / 86400000);
+    const day = days === 0 ? l10n.t('Today') : days === 1 ? l10n.t('Tomorrow') : l10n.dayTitle(iso);
     return `${day} ${l10n.clock(iso)}`;
   }
 

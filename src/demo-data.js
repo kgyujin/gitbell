@@ -42,12 +42,17 @@ function demoState(now = Date.now()) {
   state.lastChecked = ago(1);
   state.checkedRepos = ['acme/web', 'acme/api', 'acme/design-system', 'you/dotfiles'];
   state.history = [
+    makeEvent({ id: '10', repo: 'acme/api', kind: 'reviewRequested', time: ago(8), actor: 'jun', number: 345,
+      title: 'Cache user sessions in Redis', url: url('acme/api/pull/345'), isUnread: true, prAuthor: 'jun' }),
     makeEvent({ id: '1', repo: 'acme/web', kind: 'reviewApproved', time: ago(3), actor: 'mina', number: 128,
       title: 'Looks great, ship it 🚀', url: url('acme/web/pull/128'), isUnread: true, prAuthor: 'you' }),
     makeEvent({ id: '2', repo: 'acme/api', kind: 'prOpened', time: ago(12), actor: 'jun', number: 342,
       title: 'Add rate limiting to public endpoints', url: url('acme/api/pull/342'), isUnread: true }),
     makeEvent({ id: '3', repo: 'acme/web', kind: 'push', time: ago(25), actor: 'sora', branch: 'feat/search',
       title: 'feat: debounce search input', url: url('acme/web'), commitCount: 3, isUnread: true }),
+    makeEvent({ id: '11', repo: 'acme/design-system', kind: 'comment', time: ago(40), actor: 'lee', number: 58,
+      title: 'cc @you — can you check the new spacing scale?', url: url('acme/design-system/pull/58'), isUnread: true,
+      prAuthor: 'lee', mentionsMe: true }),
     makeEvent({ id: '4', repo: 'acme/design-system', kind: 'reviewChangesRequested', time: ago(48), actor: 'lee',
       number: 57, title: 'Button contrast fails WCAG AA in dark mode', url: url('acme/design-system/pull/57') }),
     makeEvent({ id: '9', repo: 'acme/design-system', kind: 'comment', time: ago(70), actor: 'review-helper[bot]',
@@ -61,6 +66,14 @@ function demoState(now = Date.now()) {
     makeEvent({ id: '8', repo: 'acme/design-system', kind: 'prOpened', time: ago(60 * 22), actor: 'lee', number: 56,
       title: 'New color tokens for charts', url: url('acme/design-system/pull/56') }),
   ];
+  // 내게 온 리뷰 요청(맨 위 '나를 기다리는 일'), 나중에 볼 항목 하나, 마지막으로 패널을 닫은 때(요약 줄).
+  state.reviewRequests = { 'acme/api': [{ number: 345, title: 'Cache user sessions in Redis', url: url('acme/api/pull/345'),
+    author: 'jun', avatar: null, updatedAt: ago(8) }] };
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(9, 0, 0, 0);
+  state.snoozed = { 8: { until: tomorrow.toISOString() } };
+  state.lastSeenAt = ago(30);
   state.daily = demoDaily(now, state.history);
   return state;
 }

@@ -157,8 +157,10 @@ test('AppModel: 데모 상태로 목록·필터·읽음 표시', () => {
   const { model, opened, copied } = harness();
   model.loadDemo(demoState(Date.parse('2026-11-09T12:00:00Z')));
   let view = model.viewModel();
-  assert.equal(view.visibleCount, 9);
-  assert.equal(view.unreadCount, 3);
+  assert.equal(view.visibleCount, 10, '나중에 볼 항목(#8)은 목록에서 빠진다');
+  assert.equal(view.unreadCount, 5);
+  assert.deepEqual(view.waiting.events.map((e) => e.id), ['1', '10', '11'], '내 PR 승인·리뷰 요청·멘션(최신순)');
+  assert.deepEqual(view.snoozed.map((e) => e.id), ['8']);
 
   model.setQuery({ category: 'commits' });
   assert.deepEqual(model.viewModel().sections.flatMap((s) => s.events.map((e) => e.id)), ['3', '7']);
@@ -188,7 +190,7 @@ test('AppModel: 데모 상태로 목록·필터·읽음 표시', () => {
   assert.equal(bot.actor, 'review-helper');
   assert.equal(bot.isBot, true);
   model.setDisplay({ hidesBots: true });
-  assert.equal(model.viewModel().visibleCount, 8);
+  assert.equal(model.viewModel().visibleCount, 9);
 });
 
 test('AppModel: 정해 둔 주소만 연다', () => {

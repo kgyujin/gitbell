@@ -10,7 +10,7 @@
 const path = require('node:path');
 const {
   app, BrowserWindow, Tray, Menu, Notification, nativeImage, nativeTheme, ipcMain, shell, clipboard, safeStorage,
-  screen, systemPreferences, powerMonitor, net,
+  screen, systemPreferences, powerMonitor, net, globalShortcut,
 } = require('electron');
 
 const { AppModel, URLS } = require('./app-model');
@@ -135,7 +135,7 @@ function start() {
     createAPI: (token) => createGitHubAPI({ token, baseURL: process.env.GITBELL_API_URL || undefined, cache: responseCache, fetch: systemFetch }),
     notifier: {
       post: postNotifications, postTest: postTestNotification, postUpdate: postUpdateNotification,
-      dismiss: dismissNotifications,
+      postSummary: postSummaryNotification, dismiss: dismissNotifications,
     },
     system: {
       openURL: openHTTPS,
@@ -158,8 +158,12 @@ function start() {
   model.onChange(() => {
     sendView();
     updateTray();
+    updateTrayMenu();
+    updateShortcut();
     showOnboardingOnce();
   });
+  updateShortcut();
+  app.on('will-quit', () => globalShortcut.unregisterAll());
   nativeTheme.on('updated', () => {
     lastTrayKey = '';
     updateTray();
@@ -219,6 +223,7 @@ function hidePanel() {
   panel.hide();
   lastHiddenAt = Date.now();
   panel.webContents.send('hidden');
+  model.panelHidden();
 }
 
 function showPanel() {
@@ -226,7 +231,10 @@ function showPanel() {
   // 열 때의 자리를 기억해 두고 열린 동안에는 그 자리를 쓴다(높이가 바뀔 때 패널이 튀지 않게).
   panelAnchor = workAreaNearTray();
   positionPanel();
-  if (viewStale && !panel.webContents.isLoading()) {
+  // 지난번에 닫은 뒤 쌓인 소식을 요약해 보이게 한다. 그 자료를 바로 보낸다.
+  const opening = !panel.isVisible();
+  if (opening) model.panelShown();
+  if ((viewStale || opening) && !panel.webContents.isLoading()) {
     viewStale = false;
     panel.webContents.send('view', model.viewModel());
   }
@@ -307,15 +315,57 @@ function createTray() {
   tray.on('click', togglePanel);
   // Windows에서는 트레이 아이콘을 두 번 누르는 사람이 많다. 두 번째 누름이 패널을 닫지 않고 열어 둔다.
   if (!isMac) tray.on('double-click', () => showPanel());
-  const menu = Menu.buildFromTemplate([
+  // macOS는 메뉴를 붙여 두면 왼쪽 클릭도 메뉴를 열어서, 오른쪽 클릭일 때만 메뉴를 띄운다.
+  if (isMac) tray.on('right-click', () => tray.popUpContextMenu(trayMenu));
+  updateTrayMenu();
+}
+
+let trayMenu = null;
+let trayMenuKey = '';
+
+/** 트레이 우클릭 메뉴. 알림을 잠시 끈 동안에는 '알림 다시 켜기'를 보인다. */
+function updateTrayMenu() {
+  const paused = model.trayState().paused;
+  const key = String(paused);
+  if (key === trayMenuKey) return;
+  trayMenuKey = key;
+  const pause = paused
+    ? { label: l10n.t('Resume notifications'), click: () => model.pauseNotifications(null) }
+    : { label: l10n.t('Pause notifications'), submenu: [
+      { label: l10n.t('For 1 hour'), click: () => model.pauseNotifications('hour') },
+      { label: l10n.t('Until 6 PM'), click: () => model.pauseNotifications('evening') },
+      { label: l10n.t('Until tomorrow 9 AM'), click: () => model.pauseNotifications('tomorrow') },
+    ] };
+  trayMenu = Menu.buildFromTemplate([
     { label: l10n.t('Open GitBell'), click: () => showPanel() },
     { label: l10n.t('Refresh'), click: () => model.refresh({ readAll: true }) },
+    pause,
     { type: 'separator' },
     { label: l10n.t('Quit GitBell'), click: () => app.quit() },
   ]);
-  // macOS는 메뉴를 붙여 두면 왼쪽 클릭도 메뉴를 열어서, 오른쪽 클릭일 때만 메뉴를 띄운다.
-  if (isMac) tray.on('right-click', () => tray.popUpContextMenu(menu));
-  else tray.setContextMenu(menu);
+  if (!isMac) tray.setContextMenu(trayMenu);
+}
+
+let registeredShortcut = null;
+
+/** 패널을 열고 닫는 전역 단축키를 설정에 맞춘다. 다른 앱이 이미 쓰는 조합이면 등록되지 않아 설정에 알린다. */
+function updateShortcut() {
+  const wanted = isDemo ? '' : model.settings.globalShortcut;
+  if (wanted === registeredShortcut) return;
+  if (registeredShortcut) globalShortcut.unregister(registeredShortcut);
+  registeredShortcut = wanted;
+  let ok = true;
+  if (wanted) {
+    try {
+      ok = globalShortcut.register(wanted, togglePanel);
+    } catch {
+      ok = false;
+    }
+  }
+  if (model.shortcutFailed !== !ok) {
+    model.shortcutFailed = !ok;
+    sendView();
+  }
 }
 
 /** 작업 표시줄이 어두운지. 작업 표시줄은 앱 테마가 아니라 Windows 테마를 따른다. */
@@ -433,6 +483,12 @@ function postTestNotification(playsSound) {
     playsSound, url: URLS.notifications });
 }
 
+/** 쉬는 동안 놓친 소식·하루 요약. 누르면 GitBell 패널을 연다. */
+function postSummaryNotification({ title, body }, playsSound) {
+  for (const old of [...summaryNotifications]) closeNotification(old);
+  showNotification({ title, body, playsSound, onClick: () => showPanel(), summary: true });
+}
+
 /** 새 버전 알림. 누르면 내려받기 페이지(GitHub Releases)를 연다. */
 function postUpdateNotification(version, playsSound) {
   showNotification({
@@ -492,6 +548,14 @@ function registerIPC() {
     setIncludeOwnActivity: (on) => model.setIncludeOwnActivity(on),
     setShowsCountInTray: (on) => model.setShowsCountInTray(on),
     setLaunchAtLogin: (on) => model.setLaunchAtLogin(on),
+    snooze: (id, choice) => model.snooze(id, choice),
+    unsnooze: (id) => model.unsnooze(id),
+    pauseNotifications: (choice) => model.pauseNotifications(choice),
+    setRepoLevel: (repo, level) => model.setRepoLevel(repo, level),
+    saveView: (name) => model.saveView(name),
+    applyView: (id) => model.applyView(id),
+    deleteView: (id) => model.deleteView(id),
+    setOptions: (patch) => model.setOptions(patch),
     sendTestNotification: () => model.sendTestNotification(),
     openUpdate: () => model.openUpdate(),
     networkOnline: () => model.networkOnline(),
@@ -529,5 +593,7 @@ function registerIPC() {
   panel.webContents.on('did-finish-load', () => {
     lastTrayKey = '';
     updateTray();
+    // 불러오는 동안 바뀐 자료(--show로 바로 연 패널의 '마지막으로 본 뒤' 등)를 다시 보낸다.
+    panel.webContents.send('view', model.viewModel());
   });
 }
