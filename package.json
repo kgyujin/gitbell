@@ -57,6 +57,10 @@
       "assets/**",
       "package.json"
     ],
+    "electronLanguages": [
+      "en",
+      "ko"
+    ],
     "directories": {
       "output": "dist"
     },

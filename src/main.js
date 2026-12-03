@@ -39,6 +39,8 @@ const NOTIFICATION_SETTINGS = {
 const has = (flag) => process.argv.includes(flag);
 const isDemo = has('--demo');
 
+// 패널은 글과 작은 아이콘뿐이라 GPU가 필요 없다. GPU 프로세스를 띄우지 않아 메모리를 70MB 남짓 아낀다.
+app.disableHardwareAcceleration();
 if (process.platform === 'win32') app.setAppUserModelId(BUNDLE_ID);
 if (process.env.GITBELL_DATA_DIR) {
   app.setPath('userData', path.resolve(process.env.GITBELL_DATA_DIR));
