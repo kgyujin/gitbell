@@ -4,7 +4,7 @@
 
 # GitBell
 
-_Your GitHub activity, one click away in the Mac menu bar or the Windows and Linux system tray._
+_Your GitHub activity, one click away in the Mac menu bar or the Windows and Linux system tray, with what's waiting on you at the top._
 
 [![Release](https://img.shields.io/github/v/release/kgyujin/gitbell?logo=github)](https://github.com/kgyujin/gitbell/releases/latest)
 [![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black?logo=apple)](#macos)
@@ -12,9 +12,9 @@ _Your GitHub activity, one click away in the Mac menu bar or the Windows and Lin
 [![Linux](https://img.shields.io/badge/Linux-AppImage%20%C2%B7%20deb-FCC624?logo=linux&logoColor=black)](#linux)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[Install](#install) · [Features](#features) · [Tips](#tips) · [How it checks GitHub](#how-it-checks-github) · [FAQ](#faq) · [한국어](README.ko.md)
+[Install](#install) · [Features](#features) · [Keyboard](#keyboard) · [How it checks GitHub](#how-it-checks-github) · [FAQ](#faq) · [한국어](README.ko.md)
 
-<img src="docs/readme/hero-en.png" alt="GitBell on macOS (light) and Windows (dark), listing reviews, pull requests, pushes and comments" width="820">
+<img src="docs/readme/hero-en.png" alt="GitBell in light and dark: Waiting on you pinned at the top, what's new since you last looked, then today's activity" width="820">
 
 </div>
 
@@ -24,8 +24,8 @@ GitBell shows new **pull requests, reviews, comments, merges and commits** from 
 
 <table>
 <tr>
-<td align="center" width="50%"><b>Windows</b><br><img src="docs/readme/demo-windows-en.gif" alt="Hovering a row to mark it read, filtering, searching, sorting by repository, the right-click menu and settings" width="400"></td>
-<td align="center" width="50%"><b>macOS</b><br><img src="docs/readme/demo-mac-en.gif" alt="The list, unread first, by repository, Mine, the undo and update banners, and settings" width="400"></td>
+<td align="center" width="50%"><b>Triage</b><br><img src="docs/readme/demo-triage-en.gif" alt="Waiting on you at the top, snoozing an item until tomorrow morning, opening the Later section, then moving with J and marking read with E" width="400"></td>
+<td align="center" width="50%"><b>Find and focus</b><br><img src="docs/readme/demo-find-en.gif" alt="Searching type:review is:unread, saving it as a view, opening the view from its chip, then the Notifications, List and General settings tabs" width="400"></td>
 </tr>
 </table>
 
@@ -78,7 +78,7 @@ On GNOME, the tray icon needs the [AppIndicator extension](https://extensions.gn
 
 ### Connect GitHub
 
-<img src="docs/readme/windows-onboarding-en.png" alt="The Connect your GitHub account screen" width="360" align="right">
+<img src="docs/readme/onboarding-en.png" alt="The Connect your GitHub account screen" width="360" align="right">
 
 If you use [GitHub CLI](https://cli.github.com), there's nothing to do: GitBell uses your `gh` login.
 
@@ -91,73 +91,104 @@ Otherwise, paste a [personal access token](https://github.com/settings/tokens/ne
 
 ## Features
 
+### Waiting on you
+
+Review requests, @mentions and reviews or comments on your own pull requests are pinned in **Waiting on you** at the top of the list. A review request stays there until it's no longer requested, even after you read it; everything else leaves once read. Collapse the section when you don't need it. GitBell works this out from data it already reads, with no extra API calls and no AI.
+
+Above the list, **N new since you last looked** counts what arrived since you last opened the panel, by type. Click a chip to see just those, and a **You looked up to here** line marks where you left off.
+
+### Later
+
+<img src="docs/readme/snooze-en.png" alt="The Remind me menu: In 1 hour, This evening (6 PM), Tomorrow morning (9 AM), When there is new activity" width="360" align="right">
+
+Not now? Hover an item and click the alarm button, press <kbd>S</kbd>, or right-click and choose **Later…**. Pick **In 1 hour**, **This evening (6 PM)**, **Tomorrow morning (9 AM)** or **When there is new activity**. The item moves to the **Later** section at the bottom and comes back unread, with a notification, when the time comes.
+
+<br clear="right">
+
+### Search and saved views
+
+<img src="docs/readme/search-en.png" alt="Searching is:unread -type:commit, with a saved To review view chip below the filters" width="360" align="right">
+
+Search titles, people and `#numbers`, or narrow it down with filters you can combine:
+
+| Filter | Finds |
+| --- | --- |
+| `repo:web` | Repositories whose name contains *web* |
+| `author:mina` | Activity by mina (`@mina` works too) |
+| `type:review` | `pr`, `merge`, `review`, `request`, `comment`, `commit`, `push` |
+| `is:unread` | `unread`, `read`, `mine`, `mention`, `bot` |
+| `-is:bot` | Put `-` in front of any filter to exclude it |
+
+Use a set of filters often? Click **Save view**, give it a name, and it becomes a chip with its own unread count (up to 8 views). Click the chip again to go back to everything.
+
+<br clear="right">
+
+### Notifications on your terms
+
+<img src="docs/readme/settings-notifications-en.png" alt="Notification settings: Notify me about All activity, Only things about me or Off; Pause notifications; Notification hours; Daily summary; Play sound" width="360" align="right">
+
+- **Three levels.** Get notified about **All activity**, **Only things about me** (waiting-on-you items plus anything on your own PRs), or turn notifications **Off**. Choose which types of activity count, too.
+- **Per repository.** Right-click an item to give its repository its own level, such as all activity for the repo you own and nothing for a noisy one.
+- **Pause.** Pause for 1 hour, until 6 PM or until tomorrow 9 AM from settings or the tray icon's menu. When you resume, one notification sums up what you missed.
+- **Notification hours.** Pick days and hours. Outside them, activity waits and arrives as one summary when your hours start. Review requests can still come through right away.
+- **Daily summary.** Once a day, at a time you choose, one notification with what's still unread.
+
+<br clear="right">
+
+### More in the list
+
 <table>
 <tr>
 <td width="50%" valign="top">
 
-**One list for everything.** PRs opened, merged or closed, approvals, change requests, comments, pushes and new branches. Hover an unread item to mark it read without opening it.
+**Right-click menu.** Open, copy the link, mark read or unread, show only that repository, set its notification level, or hide it.
 
 </td>
 <td width="50%" valign="top">
 
-**Find things fast.** Filter by type, repository, unread or **Mine** (others' activity on your PRs), and search titles, people and `#numbers`.
+**Compact view.** One line per item when you want to see more at once. Here notifications are paused, with **Resume** right at the top.
 
 </td>
 </tr>
 <tr>
-<td><img src="docs/readme/mac-repo-en.png" alt="Items grouped by repository, each group with Mark as read" width="380"></td>
-<td><img src="docs/readme/windows-search-en.png" alt="Searching for contrast narrows the list to two items" width="380"></td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-**Less noise.** Your own activity is hidden by default. Right-click an item to copy its link, mark it unread, show only that repository, or hide it.
-
-</td>
-<td width="50%" valign="top">
-
-**Notifications you control.** Native banners with optional sound. Turn each type on or off, or only hear about pull requests you opened.
-
-</td>
-</tr>
-<tr>
-<td><img src="docs/readme/windows-menu-en.png" alt="Right-click menu: Open in browser, Copy link, Mark as read, Show only web, Hide web" width="380"></td>
-<td><img src="docs/readme/mac-settings-en.png" alt="Settings: notification types, list options and check interval" width="380"></td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-**Undo and updates.** Marked a whole group as read by mistake? Undo it with <kbd>⌘</kbd> <kbd>Z</kbd> / <kbd>Ctrl</kbd> <kbd>Z</kbd>. A banner tells you when a new version is out and opens the download page.
-
-</td>
-<td width="50%" valign="top">
-
-**Sort your way.** Newest first, by repository, or unread first. Pick one repository from the menu; unread counts show next to each name.
-
-</td>
-</tr>
-<tr>
-<td><img src="docs/readme/mac-banners-en.png" alt="Undo banner and new version banner above the footer" width="380"></td>
-<td><img src="docs/readme/windows-repos-en.png" alt="Repository menu with unread and total counts" width="380"></td>
+<td><img src="docs/readme/menu-en.png" alt="Right-click menu with Open in browser, Copy link, Mark as read, Later…, Show only web, notification levels for web, and Hide web" width="380"></td>
+<td><img src="docs/readme/compact-en.png" alt="Compact list with one line per item and a Notifications paused bar" width="380"></td>
 </tr>
 </table>
 
-**Read state in sync with GitHub.** PRs and issues you read on GitHub turn read in GitBell, and once you've read all of a PR's or issue's activity in GitBell, its GitHub notification is marked read too (after the few seconds you have to undo, since GitHub can't mark a notification unread again). Activity with no GitHub notification, like pushes, is tracked on this computer only.
+- **Filters.** Narrow the list by type (PRs, reviews, commits), repository, **Mine** (others' activity on your PRs) or **Unread**. Sort by newest, by repository or unread first.
+- **Less noise.** Your own activity is hidden by default, and bot activity can be too.
+- **Undo.** Marked a whole group as read by mistake? Undo with <kbd>⌘</kbd> <kbd>Z</kbd> / <kbd>Ctrl</kbd> <kbd>Z</kbd>.
+- **Read state in sync with GitHub.** PRs and issues you read on GitHub turn read in GitBell. Once you've read all of a PR's or issue's activity in GitBell, its GitHub notification is marked read too. That happens after a few seconds, so you have time to undo, because GitHub can't mark a notification unread again. Activity with no GitHub notification, like pushes, is tracked on this computer only.
+- **Activity chart.** The chart button shows the last 7 days by type, a 6-month activity grid and your most active repositories.
 
-**Activity chart.** The chart button in the header shows the last 7 days of activity by day (PRs, reviews, commits), a GitHub-style grid of the last 6 months colored by each day's most common kind, and your most active repositories. Hover a day to see its counts. GitBell counts activity by day as it checks; the first time, it loads the earlier part of the 6 months from GitHub in the background (past commits are counted as default-branch commits).
+### Settings, in three tabs
+
+<img src="docs/readme/settings-general-en.png" alt="General settings: account, check interval, open at login, tray count, and the keyboard shortcut to open GitBell from anywhere" width="360" align="right">
+
+**Notifications**, **List** and **General**. Under General:
+
+- **Open GitBell from anywhere.** A global shortcut opens and closes the panel from any app. The default is <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>G</kbd> (Mac: <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>G</kbd>). Change it or turn it off.
+- **Tray count.** Count all unread items or only the ones waiting on you. The tray bell has small cat ears, and it fills in when something is unread, so you can tell even with the count turned off.
 
 GitBell follows your system's light or dark appearance and language (English or Korean), and works with the keyboard and screen readers (VoiceOver, Narrator).
 
-## Tips
+<br clear="right">
 
-| Do this | How |
+## Keyboard
+
+| Do this | Press |
 | --- | --- |
-| Search | <kbd>⌘</kbd> <kbd>F</kbd> (Windows: <kbd>Ctrl</kbd> <kbd>F</kbd>) |
+| Open or close GitBell from any app | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>G</kbd> (Mac: <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>G</kbd>) |
+| Next / previous item | <kbd>J</kbd> / <kbd>K</kbd> (or the arrow keys) |
+| Open the item | <kbd>Enter</kbd> |
+| Mark as read | <kbd>E</kbd> |
+| Later… | <kbd>S</kbd> |
+| Search | <kbd>/</kbd> or <kbd>⌘</kbd> <kbd>F</kbd> (Windows: <kbd>Ctrl</kbd> <kbd>F</kbd>) |
 | Refresh now | <kbd>⌘</kbd> <kbd>R</kbd> (Windows: <kbd>Ctrl</kbd> <kbd>R</kbd>) |
 | Open settings | <kbd>⌘</kbd> <kbd>,</kbd> (Windows: <kbd>Ctrl</kbd> <kbd>,</kbd>) |
 | Undo "Mark as read" | <kbd>⌘</kbd> <kbd>Z</kbd> (Windows: <kbd>Ctrl</kbd> <kbd>Z</kbd>) |
-| Copy link, mark unread, hide a repository | Right-click an item (Windows keyboard: <kbd>Shift</kbd> <kbd>F10</kbd>) |
-| Mark a whole repository as read | Sort **By repository**, then **Mark as read** on its header |
+| Right-click menu | <kbd>Shift</kbd> <kbd>F10</kbd> (Windows) |
 | Close search, settings or the panel | <kbd>Esc</kbd> |
 
 ## How it checks GitHub
@@ -205,7 +236,7 @@ For organizations that use SAML single sign-on, authorize your token for the org
 <details>
 <summary><b>I don't see notification banners.</b></summary>
 
-Open **Settings → Notifications** in GitBell and press **Send test**. If nothing appears, open **System Settings → Notifications → GitBell**, allow notifications, and choose **Banners** or **Alerts**. Focus modes also hide banners.
+First check that notifications aren't paused or outside your **Notification hours** (a bar at the top of the list says so), and that the repository isn't set to **Off** (right-click an item). Then open **Settings → Notifications** in GitBell and press **Send test**. If nothing appears, open **System Settings → Notifications → GitBell**, allow notifications, and choose **Banners** or **Alerts**. Focus modes also hide banners.
 
 On Windows, use **Settings → Notifications → Open system settings** and check that GitBell notifications are on. Do not disturb (Focus assist) also hides banners.
 </details>
