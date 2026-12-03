@@ -332,8 +332,9 @@ class AppModel {
   networkDetail(error) {
     const message = (error && error.message) || String(error);
     const l10n = this.deps.l10n;
-    if (/abort|timeout|timed out/i.test(message)) return l10n.t('The request timed out.');
-    if (/fetch failed|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ENETUNREACH|EHOSTUNREACH/i.test(message)) {
+    // Node fetch(ENOTFOUND 등)와 OS 네트워크(Chromium, net::ERR_…)의 오류를 모두 알아본다.
+    if (/abort|timeout|timed out|ERR_TIMED_OUT|ERR_CONNECTION_TIMED_OUT/i.test(message)) return l10n.t('The request timed out.');
+    if (/fetch failed|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ENETUNREACH|EHOSTUNREACH|ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|CONNECTION_|NETWORK_|ADDRESS_UNREACHABLE|PROXY_)/i.test(message)) {
       return l10n.t('You appear to be offline.');
     }
     return message;
@@ -396,6 +397,8 @@ class AppModel {
 
   setShowingSettings(on) {
     this.showingSettings = Boolean(on);
+    // 설정을 열 때 OS에 다시 묻는다(시스템 설정·작업 관리자에서 바꿨을 수 있다).
+    if (this.showingSettings) this.launchAtLoginCache = null;
     this.emit();
   }
 
@@ -542,6 +545,15 @@ class AppModel {
     this.syncReadsToGitHub(undo.ids);
   }
 
+  /**
+   * 앱을 끄거나 잠자기 전에: 되돌리기를 기다리던 읽음 표시를 지금 GitHub에 보내고, 보내는 중인 요청을 돌려준다.
+   * @returns {Promise<void>|null}
+   */
+  flushReads() {
+    this.finishUndo();
+    return this.pendingSync || null;
+  }
+
   undoMarkRead() {
     if (!this.readUndo) return;
     WatchState.markUnreadIds(this.state, this.readUndo.ids);
@@ -628,7 +640,16 @@ class AppModel {
 
   setLaunchAtLogin(on) {
     this.deps.system.setLaunchAtLogin(Boolean(on));
+    this.launchAtLoginCache = null;
     this.emit();
+  }
+
+  /**
+   * 로그인할 때 열기가 켜져 있는지. 화면 자료를 만들 때마다 OS(Windows 레지스트리·macOS 로그인 항목)에 묻지 않게 기억해 둔다.
+   */
+  launchAtLogin() {
+    if (this.launchAtLoginCache == null) this.launchAtLoginCache = Boolean(this.deps.system.getLaunchAtLogin());
+    return this.launchAtLoginCache;
   }
 
   sendTestNotification() {
@@ -716,12 +737,15 @@ class AppModel {
    * 파일에 쓰지 못해도(Windows에서 백신·OneDrive가 파일을 잡고 있음, 디스크 가득 참) 앱은 그대로 돈다.
    * 상태는 메모리에 있으니 다음에 저장할 때 다시 쓴다. 저장 오류로 확인 반복이 멈추거나 알림이 빠지지 않게 한다.
    */
+  /** @returns {boolean} 저장했는지(데모는 저장한 것으로 본다). */
   saveState() {
-    if (this.demo) return;
+    if (this.demo) return true;
     try {
       this.deps.store.saveState(this.state);
+      return true;
     } catch (error) {
       console.error('GitBell: could not save state', error);
+      return false;
     }
   }
 
@@ -733,8 +757,11 @@ class AppModel {
     const { lastChecked, lastRead, checkedRepos, seen, ...rest } = this.state;
     const signature = JSON.stringify(rest);
     const now = Date.parse(this.deps.now());
-    if (signature === this.checkedSignature && now - this.checkedSavedAt < CHECKED_SAVE_MS) return;
-    this.saveState();
+    // 시계가 뒤로 돌아갔으면(now < 마지막 저장) 기다리지 않고 쓴다.
+    const recent = now >= this.checkedSavedAt && now - this.checkedSavedAt < CHECKED_SAVE_MS;
+    if (signature === this.checkedSignature && recent) return;
+    // 쓰지 못했으면 저장한 것으로 치지 않는다(다음 확인에서 다시 쓴다).
+    if (!this.saveState()) return;
     this.checkedSignature = signature;
     this.checkedSavedAt = now;
   }
@@ -867,7 +894,7 @@ class AppModel {
         notificationPrefs: this.settings.notificationPrefs,
         hidesBots: this.settings.display.hidesBots,
         hiddenRepositories: this.settings.display.hiddenRepositories,
-        launchAtLogin: this.deps.system.getLaunchAtLogin(),
+        launchAtLogin: this.launchAtLogin(),
         groups: Prefs.ALL_GROUPS.map((group) => ({
           id: group,
           label: l10n.groupLabel(group),

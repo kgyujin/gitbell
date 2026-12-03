@@ -11,4 +11,5 @@ contextBridge.exposeInMainWorld('gitbell', {
   onView: (callback) => ipcRenderer.on('view', (_event, view) => callback(view)),
   onDrawTray: (callback) => ipcRenderer.on('draw-tray', (_event, request) => callback(request)),
   onShown: (callback) => ipcRenderer.on('shown', (_event, maxHeight) => callback(maxHeight)),
+  onHidden: (callback) => ipcRenderer.on('hidden', () => callback()),
 });

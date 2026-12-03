@@ -57,7 +57,8 @@ const loginItem = (openAtLogin) => (app.isPackaged
 const autostart = process.platform === 'linux' ? linuxAutostart({
   dir: path.join(app.getPath('appData'), 'autostart'),
   // AppImage는 실행할 때마다 다른 곳에 풀리므로 AppImage 파일 자체를 실행한다.
-  command: process.env.APPIMAGE || (app.isPackaged ? process.execPath : `${process.execPath} "${app.getAppPath()}"`),
+  // 경로에 빈칸이 있어도 되게 따옴표로 감싼다(데스크톱 항목 규칙).
+  command: process.env.APPIMAGE || app.isPackaged ? `"${process.env.APPIMAGE || process.execPath}"` : `"${process.execPath}" "${app.getAppPath()}"`,
 }) : null;
 
 function getLaunchAtLogin() {
@@ -82,7 +83,17 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', () => showPanel());
   // 패널은 닫지 않고 숨기므로 창이 없다고 끝나지 않게 한다.
   app.on('window-all-closed', () => {});
-  app.on('before-quit', () => { quitting = true; });
+  app.on('before-quit', (event) => {
+    quitting = true;
+    // '모두 읽음' 뒤 되돌리기 시간이 끝나기 전에 끄면 GitHub 알림이 안 읽음으로 남았다.
+    // 기다리던 읽음 표시를 GitHub에 보내고(최대 3초) 끝낸다.
+    if (readsFlushed || !model) return;
+    readsFlushed = true;
+    const sync = model.flushReads();
+    if (!sync) return;
+    event.preventDefault();
+    Promise.race([sync.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 3000))]).then(() => app.quit());
+  });
   // 메뉴 막대 앱이라 Dock에 아이콘을 두지 않는다(설치한 앱은 Info.plist의 LSUIElement로도 숨긴다).
   if (isMac && app.dock) app.dock.hide();
   app.whenReady().then(start);
@@ -94,6 +105,8 @@ let panel;
 let tray;
 let lastHiddenAt = 0;
 let quitting = false;
+/** 끝내기 전에 GitHub 읽음 표시를 보냈는지(before-quit). */
+let readsFlushed = false;
 let lastTrayKey = '';
 let lastTrayToolTip = '';
 /** 패널을 연 때의 트레이 자리. 열린 동안 높이가 바뀌어도 이 자리를 기준으로 둔다(showPanel). */
@@ -156,6 +169,8 @@ function start() {
   // 잠자기에서 깨면 다음 주기를 기다리지 않고 바로 확인한다(네트워크가 붙을 시간을 조금 준다).
   // 따로 확인하지 않고 주기를 새로 시작해, 깨자마자 두 번 연달아 확인하지 않게 한다.
   powerMonitor.on('resume', () => setTimeout(() => model.restartLoop(), 5000));
+  // 잠자기 전에 되돌리기를 기다리던 읽음 표시를 보낸다(깨어난 직후에는 네트워크가 없어 실패하기 쉽다).
+  powerMonitor.on('suspend', () => model.flushReads());
 }
 
 // MARK: 패널
@@ -203,6 +218,7 @@ function hidePanel() {
   if (!panel.isVisible()) return;
   panel.hide();
   lastHiddenAt = Date.now();
+  panel.webContents.send('hidden');
 }
 
 function showPanel() {
@@ -275,7 +291,9 @@ function sendView() {
  * (Windows 11은 그 아이콘마저 ^ 안에 숨긴다) 아무것도 뜨지 않은 것처럼 보였다.
  */
 function showOnboardingOnce() {
-  if (shownOnboarding || isDemo || !model.problem || model.problem.type !== 'noToken') return;
+  // 한 번도 연결한 적 없을 때만(model.state.me 없음). gh 로그인을 쓰는데 로그인 직후 gh가 늦게 답해
+  // 잠깐 토큰을 못 찾은 경우에 연결 안내가 뜨지 않게 한다.
+  if (shownOnboarding || isDemo || model.state.me || !model.problem || model.problem.type !== 'noToken') return;
   shownOnboarding = true;
   if (panel.webContents.isLoading()) panel.webContents.once('did-finish-load', () => showPanel());
   else showPanel();

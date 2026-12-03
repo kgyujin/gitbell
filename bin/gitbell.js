@@ -49,6 +49,15 @@ class InstallError extends Error {
   }
 }
 
+/**
+ * Windows는 프로그램을 찾을 때 PATH보다 지금 폴더를 먼저 본다. 아무 폴더에서나 npx를 실행해도 그 폴더의 curl.exe 같은
+ * 파일이 실행되지 않게, Windows에 딸린 프로그램은 System32의 것을 쓴다.
+ */
+function systemTool(name) {
+  if (process.platform !== 'win32') return name;
+  return path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', `${name}.exe`);
+}
+
 function run(command, args, options = {}) {
   return spawnSync(command, args, { encoding: 'utf8', windowsHide: true, ...options });
 }
@@ -85,7 +94,9 @@ function download(version, dir) {
   }
   const file = path.join(dir, asset);
   step(t(`Downloading ${asset}`, `${asset} 받는 중`));
-  const result = run('curl', ['-fL', '--retry', '3', '--progress-bar', '-o', file, assetURL(version, asset)],
+  // https로만 받는다(넘겨주는 주소도 https만 따라간다).
+  const result = run(systemTool('curl'), ['-fL', '--proto', '=https', '--proto-redir', '=https', '--retry', '3', '--progress-bar',
+    '-o', file, assetURL(version, asset)],
     { stdio: ['ignore', 'inherit', 'inherit'] });
   if (result.error) throw new InstallError(t('curl is not available.', 'curl을 찾을 수 없습니다.'), String(result.error.message));
   if (result.status !== 0) {
@@ -182,7 +193,9 @@ function windowsPaths(env = process.env) {
   };
 }
 
-const reg = (args) => run('reg', args);
+const reg = (args) => run(systemTool('reg'), args);
+/** 로그인할 때 열기(Electron이 앱 id 이름으로 Run에 둔다). */
+const removeLoginItem = () => reg(['delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', BUNDLE_ID, '/f']);
 
 /** 0.5.x npx 설치본을 정리한다(실행 중이면 끝내고, 로그인 항목·설치된 앱 등록·바로가기·폴더를 지운다). 설정은 남긴다. */
 function removeLegacyWindows(paths) {
@@ -195,11 +208,13 @@ function removeLegacyWindows(paths) {
   } catch {
     // 앱이 망가져 있어도 아래에서 지운다.
   }
-  reg(['delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', BUNDLE_ID, '/f']);
+  // 0.6부터 설치 파일(NSIS)도 같은 폴더와 같은 로그인 항목 이름을 쓴다. 그 앱이 있으면 0.5.x 폴더(windows)만 지우고
+  // 로그인 항목은 그 앱의 것이라 그대로 둔다.
+  const current = fs.existsSync(paths.uninstaller);
+  if (!current) removeLoginItem();
   reg(['delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\GitBell', '/f']);
   fs.rmSync(paths.legacyShortcut, { force: true });
-  // 0.6부터 설치 파일(NSIS)도 같은 폴더를 쓴다. 그 앱이 있으면 0.5.x 폴더(windows)만 지운다.
-  remove(fs.existsSync(paths.uninstaller) ? paths.legacyApp : paths.installDir);
+  remove(current ? paths.legacyApp : paths.installDir);
   return true;
 }
 
@@ -228,6 +243,8 @@ function uninstallWindows(purge) {
     for (let i = 0; i < 60 && fs.existsSync(paths.exe); i += 1) sleep(500);
     step(t(`Removed ${paths.installDir}`, `${paths.installDir}을 지웠습니다`));
   }
+  // 제거 프로그램은 로그인 항목을 지우지 않아, 지운 앱을 가리키는 '시작 앱'이 남았다.
+  removeLoginItem();
   if (purge) remove(paths.data);
 }
 
@@ -247,8 +264,11 @@ function installLinux(version) {
     step(t(`Installing to ${LINUX.appImage}`, `${LINUX.appImage}에 설치하는 중`));
     run('pkill', ['-x', 'gitbell']);
     fs.mkdirSync(path.dirname(LINUX.appImage), { recursive: true });
-    fs.copyFileSync(file, LINUX.appImage);
-    fs.chmodSync(LINUX.appImage, 0o755);
+    // 실행 중인 파일에는 덮어쓸 수 없다(ETXTBSY). 옆에 쓴 뒤 이름을 바꿔 넣는다.
+    const next = `${LINUX.appImage}.new`;
+    fs.copyFileSync(file, next);
+    fs.chmodSync(next, 0o755);
+    fs.renameSync(next, LINUX.appImage);
   });
   // 앱 메뉴에 보이게 등록한다.
   fs.mkdirSync(path.dirname(LINUX.icon), { recursive: true });

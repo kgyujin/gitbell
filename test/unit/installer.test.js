@@ -34,7 +34,8 @@ test('설치기: 0.5.x npx 설치본 자리를 안다(Windows)', () => {
   assert.equal(paths.data, path.join('C:\\R', 'GitBell'));
 });
 
-test('설치기: 0.5.x 흔적을 지울 때 0.6 설치본(같은 폴더)은 건드리지 않는다(Windows)', (t) => {
+// Windows에서는 이 테스트가 실제 레지스트리(로그인 항목)를 지우므로 다른 OS에서만 돌린다.
+test('설치기: 0.5.x 흔적을 지울 때 0.6 설치본(같은 폴더)은 건드리지 않는다(Windows)', { skip: process.platform === 'win32' }, (t) => {
   const fs = require('node:fs');
   const os = require('node:os');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gitbell-legacy-'));

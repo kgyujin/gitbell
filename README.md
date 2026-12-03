@@ -142,7 +142,7 @@ Otherwise, paste a [personal access token](https://github.com/settings/tokens/ne
 </tr>
 </table>
 
-**Read state in sync with GitHub.** PRs and issues you read on GitHub turn read in GitBell, and once you've read all of a PR's or issue's activity in GitBell, its GitHub notification is marked read too. Activity with no GitHub notification, like pushes, is tracked on this computer only.
+**Read state in sync with GitHub.** PRs and issues you read on GitHub turn read in GitBell, and once you've read all of a PR's or issue's activity in GitBell, its GitHub notification is marked read too (after the few seconds you have to undo, since GitHub can't mark a notification unread again). Activity with no GitHub notification, like pushes, is tracked on this computer only.
 
 **Activity chart.** The chart button in the header shows the last 7 days of activity by day (PRs, reviews, commits), a GitHub-style grid of the last 6 months colored by each day's most common kind, and your most active repositories. Hover a day to see its counts. GitBell counts activity by day as it checks; the first time, it loads the earlier part of the 6 months from GitHub in the background (past commits are counted as default-branch commits).
 

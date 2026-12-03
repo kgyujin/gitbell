@@ -167,7 +167,8 @@ async function snapshot(api, repo, since, config = WatchState.DEFAULT_CONFIG) {
   const fetched = await reviewsFor(api, repo, changed.map((pull) => pull.number), config);
   for (const pull of changed) {
     reviewsByPR[pull.number] = fetched[pull.number] || [];
-    if (api.remember) api.remember(reviewKey(repo, pull), reviewsByPR[pull.number]);
+    // 이 PR을 읽지 못했으면(GraphQL이 일부만 돌려줌) 기억하지 않는다. 다음 확인에서 다시 읽는다.
+    if (api.remember && Object.hasOwn(fetched, pull.number)) api.remember(reviewKey(repo, pull), reviewsByPR[pull.number]);
   }
   return { pulls, reviewsByPR, reviewComments, issueComments, activity };
 }
@@ -219,7 +220,8 @@ async function reviewsByGraphQL(api, repo, numbers) {
   const result = {};
   for (const number of numbers) {
     const pull = repository[`p${Number(number)}`];
-    result[number] = pull && pull.reviews ? pull.reviews.nodes.filter(Boolean).map(restReview) : [];
+    // 오류로 비어 온 PR은 결과에 넣지 않는다(리뷰 없음으로 기억하지 않게).
+    if (pull && pull.reviews) result[number] = pull.reviews.nodes.filter(Boolean).map(restReview);
   }
   return result;
 }

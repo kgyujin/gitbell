@@ -150,3 +150,56 @@ test('바뀐 것이 없는 확인은 상태 파일을 다시 쓰지 않는다(30
   assert.equal(writes, 3, '30분이 지나면 확인 시각도 저장한다');
   assert.equal(store.saved.lastChecked, clock.now());
 });
+
+test('확인 뒤 저장이 실패하면 저장한 것으로 치지 않고 다음 확인에서 다시 쓴다', async () => {
+  const clock = clockAt('2026-11-26T09:00:00Z');
+  const gh = fakeGitHub(clock);
+  const store = lockedStore();
+  const model = makeModel(gh, clock, null, { store });
+  await model.refresh();
+  clock.advance(2);
+  gh.comment(6, 'amy');
+  store.locked = true;
+  await model.refresh();
+  store.locked = false;
+  clock.advance(2);
+  await model.refresh();
+  assert.deepEqual(store.saved.history.filter((event) => event.isUnread).map((event) => event.actor), ['amy'], '잠금이 풀린 뒤 바로 저장된다');
+});
+
+test('시계가 뒤로 돌아가도 확인 시각을 저장한다', async () => {
+  const clock = clockAt('2026-11-26T09:00:00Z');
+  const gh = fakeGitHub(clock);
+  const store = lockedStore();
+  const model = makeModel(gh, clock, null, { store });
+  await model.refresh();
+  clock.advance(-24 * 60);
+  await model.refresh();
+  assert.equal(store.saved.lastChecked, clock.now());
+});
+
+test('OS 네트워크(net::ERR_…) 오류도 알아듣기 쉬운 문구로 보인다', () => {
+  const clock = clockAt('2026-11-26T09:00:00Z');
+  const model = makeModel(fakeGitHub(clock), clock);
+  for (const code of ['net::ERR_INTERNET_DISCONNECTED', 'net::ERR_NAME_NOT_RESOLVED', 'net::ERR_NETWORK_CHANGED',
+    'net::ERR_CONNECTION_RESET', 'net::ERR_PROXY_CONNECTION_FAILED']) {
+    assert.equal(model.networkDetail(new Error(code)), 'You appear to be offline.', code);
+  }
+  assert.equal(model.networkDetail(new Error('net::ERR_TIMED_OUT')), 'The request timed out.');
+});
+
+test('로그인할 때 열기는 화면을 그릴 때마다 OS에 묻지 않고, 설정을 열거나 바꿀 때 다시 묻는다', () => {
+  const clock = clockAt('2026-11-26T09:00:00Z');
+  const model = makeModel(fakeGitHub(clock), clock);
+  let asked = 0;
+  let on = false;
+  model.deps.system.getLaunchAtLogin = () => { asked += 1; return on; };
+  model.deps.system.setLaunchAtLogin = (value) => { on = value; };
+  for (let i = 0; i < 5; i += 1) model.viewModel();
+  assert.equal(asked, 1);
+  model.setLaunchAtLogin(true);
+  assert.equal(model.viewModel().settings.launchAtLogin, true);
+  on = false; // 시스템 설정에서 끔
+  model.setShowingSettings(true);
+  assert.equal(model.viewModel().settings.launchAtLogin, false);
+});

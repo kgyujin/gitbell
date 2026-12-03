@@ -10,9 +10,9 @@ name: Release
 on:
   workflow_dispatch:
 
+# 기본은 읽기만. 쓰기 권한은 필요한 작업에만 준다(빌드 중 설치하는 패키지가 저장소·npm 배포 권한을 갖지 않게).
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
   version:
@@ -69,6 +69,8 @@ jobs:
   release:
     needs: [version, build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -86,6 +88,9 @@ jobs:
   npm:
     needs: release
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
