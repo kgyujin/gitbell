@@ -261,13 +261,15 @@ test('AppModel: 알림을 꺼 두면 새 버전은 띠로만 알린다', async (
 });
 
 test('AppModel: 새 버전 알림과 토큰 바꾸기', async () => {
-  const { model } = harness({ token: null });
+  const { model } = harness({ token: null, routes: { 'user/repos': [], user: { login: 'someone-else' } } });
   await model.checkForUpdate();
   assert.equal(model.viewModel().availableUpdate, '0.5.0');
   model.state.history = demoState().history;
+  model.state.me = 'me';
   await model.saveToken('  new-token  ');
   assert.equal(model.tokenSource, 'saved');
-  assert.equal(model.state.history.length, 0, '계정이 바뀔 수 있어 기록을 비운다');
+  assert.equal(model.state.history.filter((event) => event.actor !== 'someone-else').length, 0, '다른 계정의 토큰이면 기록을 비운다');
+  assert.equal(model.state.me, 'someone-else');
 });
 
 // MARK: 문구

@@ -58,8 +58,11 @@ function createState() {
     dailyStartedAt: null, backfill: null };
 }
 
-/** 형식이 다르거나 망가진 상태면 로그인 이름만 남기고 비운다. 시각이 망가진 값은 버린다(확인마다 오류로 멈추지 않게). */
-function migrated(state) {
+/**
+ * 형식이 다르거나 망가진 상태면 로그인 이름만 남기고 비운다. 시각이 망가진 값은 버린다(확인마다 오류로 멈추지 않게).
+ * @param {string} [now]  ISO 시각(언제부터 셌는지 모르는 예전 상태에 쓴다)
+ */
+function migrated(state, now = new Date().toISOString()) {
   if (state && state.version === CURRENT_VERSION && Array.isArray(state.history)) {
     const valid = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value));
     const merged = { ...createState(), ...state };
@@ -71,7 +74,7 @@ function migrated(state) {
     // 날짜별 합계가 없던 예전 상태는 남아 있는 기록으로 채운다.
     merged.daily = Stats.sanitizeDaily(state.daily) || Stats.dailyFromHistory(merged.history);
     // 이미 쓰던 상태인데 언제부터 셌는지 모르면 지금부터 센 것으로 본다(그 전 날짜는 GitHub에서 불러온다).
-    if (!valid(merged.dailyStartedAt)) merged.dailyStartedAt = merged.lastChecked ? new Date().toISOString() : null;
+    if (!valid(merged.dailyStartedAt)) merged.dailyStartedAt = merged.lastChecked ? now : null;
     if (!merged.backfill || !valid(merged.backfill.doneAt)) merged.backfill = null;
     return merged;
   }

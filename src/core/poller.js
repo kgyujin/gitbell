@@ -45,7 +45,7 @@ async function inChunks(list, size, work, stop = () => false) {
  * @returns {Promise<{state: object, newEvents: object[], failedRepos: string[]}>}
  */
 async function refresh(api, current, { now, includeOwn, readAll = false, config = WatchState.DEFAULT_CONFIG }) {
-  const state = WatchState.clone(WatchState.migrated(current));
+  const state = WatchState.clone(WatchState.migrated(current, now));
   if (state.me === '') {
     state.me = (await api.get('user')).login;
   }

@@ -198,7 +198,8 @@ function removeLegacyWindows(paths) {
   reg(['delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', BUNDLE_ID, '/f']);
   reg(['delete', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\GitBell', '/f']);
   fs.rmSync(paths.legacyShortcut, { force: true });
-  remove(paths.installDir);
+  // 0.6부터 설치 파일(NSIS)도 같은 폴더를 쓴다. 그 앱이 있으면 0.5.x 폴더(windows)만 지운다.
+  remove(fs.existsSync(paths.uninstaller) ? paths.legacyApp : paths.installDir);
   return true;
 }
 
@@ -343,4 +344,4 @@ function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { main, install, uninstall, assetName, assetURL, windowsPaths, LINUX, MAC };
+module.exports = { main, install, uninstall, assetName, assetURL, windowsPaths, removeLegacyWindows, LINUX, MAC };

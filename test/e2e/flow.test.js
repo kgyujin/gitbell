@@ -91,6 +91,13 @@ test('연결부터 새 활동까지', async (t) => {
   assert.ok(await window.getByText('feat: brand new push').isVisible());
   assert.ok(await window.getByText('Pushed 2 commits').isVisible());
   await screenshot(window, 'flow-new-activity');
+  // 앱은 OS 네트워크(Chromium)로 요청하고, 바뀌지 않은 응답은 304로 받아 보관한 본문을 쓴다(한도를 아낀다).
+  const before = github.requests.length;
+  await window.keyboard.press('ControlOrMeta+r');
+  await window.waitForFunction(() => !document.querySelector('.spinning'));
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.ok(github.requests.slice(before).some((r) => r.notModified), '바뀌지 않은 응답은 304');
+  assert.equal(await window.locator('.row-item.unread').count(), 1, '304여도 목록은 그대로');
 
   // 설정: 저장한 토큰으로 연결됨
   await window.keyboard.press('ControlOrMeta+,');
