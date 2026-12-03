@@ -505,7 +505,7 @@ function postUpdateNotification(version, playsSound) {
  * 응답 보관(ETag)은 GitBell이 직접 하므로 Chromium 캐시는 쓰지 않는다.
  */
 function systemFetch(url, options = {}) {
-  return net.fetch(String(url), { ...options, cache: 'no-store', credentials: 'omit' });
+  return net.fetch(String(url), { ...options, cache: 'no-store', credentials: 'omit' }).catch((e) => { console.error('GitBell-debug: net.fetch failed', String(url), typeof globalThis.performance, e && e.stack); throw e; });
 }
 
 /** GitHub Releases의 최신 버전('v0.6.0' → '0.6.0'). 토큰 없이 1시간에 한 번 묻는다(주소당 시간당 60회 한도 안). */
