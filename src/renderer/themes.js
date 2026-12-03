@@ -1,6 +1,6 @@
-// 화면 테마와 포인트 색. 테마는 색만 바꾼다(포인트 색 + 바탕에 옅게 섞는 색).
+// 화면 테마와 포인트 색. 테마는 포인트 색과 바탕에 옅게 섞는 색을 정한다.
 // 치이카와 테마들은 캐릭터의 대표 색만 딴 것이고, 캐릭터 그림은 앱에 넣지 않는다(저작물이라 배포하지 않는다).
-// 그림을 띄우고 싶으면 사용자가 자기 컴퓨터의 그림을 고른다(설정 › 일반 › 모양 › 내 그림).
+// 캐릭터 테마에서는 GitBell 고양이(앱 아이콘의 고양이 종)가 상황에 따라 표정을 바꾸고, 사용자는 상황마다 자기 그림을 고를 수 있다.
 'use strict';
 
 /** id는 app-model.js의 THEMES와 같다. tint는 밝은 화면의 바탕에 옅게 섞는 색, null이면 바탕을 그대로 둔다. */
@@ -57,4 +57,32 @@ function applyTheme(root, { theme = 'default', accent = null } = {}, systemAccen
   root.style.setProperty('--on-accent', contrast('#ffffff', color) >= contrast('#1b1b1b', color) ? '#ffffff' : '#1b1b1b');
   if (found.tint) root.style.setProperty('--tint', found.tint);
   else root.style.removeProperty('--tint');
+}
+
+/** 그림이 바뀌는 상황(app-model.js의 SITUATIONS와 같다). [이름, 고양이 표정]. */
+const SITUATIONS = [
+  ['new', 'New activity', 'Happy to see you'],
+  ['busy', 'Lots waiting on you', 'Busy working'],
+  ['problem', 'Something went wrong', 'Teary'],
+  ['rest', 'All caught up', 'Taking it easy'],
+  ['paused', 'Notifications paused', 'Asleep'],
+];
+
+/** 고양이 얼굴(24 칸 기준, 몸통 CAT_BELL 위). fill은 칠하는 점, cheek은 볼, drop은 땀·눈물. */
+const MASCOT_FACES = {
+  new: '<path d="M8.6 12.3l1-1 1 1M13.4 12.3l1-1 1 1"/><path class="fill" d="M10.9 13.5h2.2a1.1 1.1 0 0 1-2.2 0z"/>'
+    + '<circle class="cheek" cx="8.1" cy="13.6" r=".8"/><circle class="cheek" cx="15.9" cy="13.6" r=".8"/>',
+  busy: '<path d="M8.6 10.9l1.8.25M15.4 10.9l-1.8.25M11.2 14.3h1.6"/><circle class="fill" cx="9.7" cy="12.5" r=".6"/>'
+    + '<circle class="fill" cx="14.3" cy="12.5" r=".6"/><path class="drop" d="M19.9 7.4q1 1.4 0 2q-1-.6 0-2z"/>',
+  problem: '<path d="M8.6 10.9l1.7-.6M15.4 10.9l-1.7-.6M10.8 14.7q.6-.6 1.2 0t1.2 0"/><circle class="fill" cx="9.6" cy="12.3" r=".7"/>'
+    + '<circle class="fill" cx="14.4" cy="12.3" r=".7"/><path class="drop" d="M9.1 13.3q.6 1 0 1.5q-.6-.5 0-1.5z"/>',
+  rest: '<path d="M8.6 11.9q1 .9 2 0M13.4 11.9q1 .9 2 0M11.2 13.8q.8.7 1.6 0"/>'
+    + '<circle class="cheek" cx="8.1" cy="13.4" r=".8"/><circle class="cheek" cx="15.9" cy="13.4" r=".8"/>',
+  paused: '<path d="M8.7 12.2h1.8M13.5 12.2h1.8M19.3 4.6h1.6l-1.6 1.8h1.6M20.8 1.6h1.1l-1.1 1.2h1.1"/><circle cx="12" cy="14" r=".45"/>',
+};
+
+/** 상황에 맞는 표정의 GitBell 고양이. 색은 테마를 따른다(panel.css의 .mascot). 꾸밈이라 화면 읽기에는 읽히지 않는다. */
+function mascot(situation) {
+  return `<svg class="mascot" viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="${CAT_BELL}"/><path class="body" d="${CLAPPER}Z"/>`
+    + `<g class="face">${MASCOT_FACES[situation] || MASCOT_FACES.rest}</g></svg>`;
 }

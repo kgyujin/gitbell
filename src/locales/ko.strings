@@ -300,7 +300,8 @@
 /* 모양 */
 "Appearance" = "모양";
 "Theme" = "테마";
-"Chiikawa themes use only the characters’ colors." = "치이카와 테마는 캐릭터의 색만 씁니다.";
+"Chiikawa themes use the characters’ colors, with GitBell’s cat." = "치이카와 테마는 캐릭터의 색에 GitBell 고양이가 함께합니다.";
+"%@ theme" = "%@ 테마";
 "Default" = "기본";
 "Chiikawa" = "치이카와";
 "Hachiware" = "하치와레";
@@ -314,7 +315,19 @@
 "Theme color" = "테마 색";
 "Other color…" = "다른 색…";
 "My picture" = "내 그림";
-"Each theme keeps its own picture, shown next to the name and when the list is empty. It stays on this computer." = "테마마다 따로 기억해 이름 옆과 목록이 비었을 때 보입니다. 이 컴퓨터에만 저장됩니다.";
+"Pictures by situation" = "상황별 그림";
+"GitBell’s cat changes its face. You can use your own picture instead." = "GitBell 고양이가 상황마다 표정을 바꿉니다. 내 그림으로 바꿀 수도 있습니다.";
+"New activity" = "새 알림";
+"Happy to see you" = "반기는 얼굴";
+"Lots waiting on you" = "할 일이 쌓임";
+"Busy working" = "바쁘게 일하는 얼굴";
+"Something went wrong" = "문제가 생김";
+"Teary" = "울먹이는 얼굴";
+"All caught up" = "다 읽음";
+"Taking it easy" = "느긋하게 쉬는 얼굴";
+"Notifications paused" = "알림 잠시 끔";
+"Asleep" = "잠든 얼굴";
+"Choose…" = "고르기…";
 "Choose a picture…" = "그림 고르기…";
 "Change…" = "바꾸기…";
 "Choose a picture" = "그림 고르기";

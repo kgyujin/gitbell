@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { normalizeSettings, THEMES } = require('../../src/app-model');
+const { AppModel, normalizeSettings, THEMES, SITUATIONS } = require('../../src/app-model');
 
 test('테마 설정: 모르는 테마·잘못된 색은 기본값으로, 색은 소문자로', () => {
   assert.equal(normalizeSettings({}).theme, 'default');
@@ -15,14 +15,37 @@ test('테마 설정: 모르는 테마·잘못된 색은 기본값으로, 색은 
   assert.equal(normalizeSettings({ theme: 'usagi', accent: '#ABCDEF' }).accent, '#abcdef');
   assert.equal(normalizeSettings({ theme: 'unknown', accent: 'red' }).theme, 'default');
   assert.equal(normalizeSettings({ theme: 'unknown', accent: 'red' }).accent, null);
+  // 상황별 그림은 끄기 전까지 켜져 있다.
+  assert.equal(normalizeSettings({}).showsPictures, true);
+  assert.equal(normalizeSettings({ showsPictures: false }).showsPictures, false);
+});
+
+test('상황별 그림: 테마·상황마다 따로 기억하고, 모르는 상황·그림이 아닌 값은 받지 않는다', () => {
+  const model = { emit() {} };
+  const set = (...args) => AppModel.prototype.setThemeImage.call(model, ...args);
+  set('usagi', 'new', 'data:image/png;base64,AAAA');
+  set('usagi', 'busy', 'data:image/png;base64,BBBB');
+  set('chiikawa', 'new', 'data:image/png;base64,CCCC');
+  set('usagi', 'unknown', 'data:image/png;base64,DDDD');
+  set('usagi', 'rest', 'https://example.com/a.png');
+  assert.deepEqual(model.themeImages, {
+    usagi: { new: 'data:image/png;base64,AAAA', busy: 'data:image/png;base64,BBBB' },
+    chiikawa: { new: 'data:image/png;base64,CCCC' },
+  });
+  set('usagi', 'new', null);
+  assert.deepEqual(model.themeImages.usagi, { busy: 'data:image/png;base64,BBBB' });
 });
 
 test('테마 색: 화면의 테마 목록이 설정과 같고, 글자 대비를 맞춘다', () => {
   const context = {};
   vm.createContext(context);
   vm.runInContext(`${fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'renderer', 'themes.js'), 'utf8')}
-    ;this.THEMES = THEMES; this.applyTheme = applyTheme; this.contrast = contrast;`, context);
+    ;this.THEMES = THEMES; this.applyTheme = applyTheme; this.contrast = contrast; this.SITUATIONS = SITUATIONS;
+    this.CAT_BELL = 'M0 0'; this.CLAPPER = 'M0 0'; this.mascot = mascot;`, context);
   assert.deepEqual([...context.THEMES.map((theme) => theme.id)], THEMES);
+  // 화면의 상황 목록도 설정과 같고, 상황마다 다른 표정을 그린다.
+  assert.deepEqual([...context.SITUATIONS.map(([id]) => id)], SITUATIONS);
+  assert.equal(new Set(SITUATIONS.map((situation) => context.mascot(situation))).size, SITUATIONS.length);
   const apply = (settings, system) => {
     const root = { dataset: {}, values: {}, style: { setProperty(key, value) { root.values[key] = value; }, removeProperty(key) { delete root.values[key]; } } };
     context.applyTheme(root, settings, system);

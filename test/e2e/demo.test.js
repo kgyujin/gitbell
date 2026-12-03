@@ -476,7 +476,7 @@ test('단추에 마우스를 올리면 아이콘이 움직이고, 목록 줄 아
   assert.deepEqual(errors, []);
 });
 
-test('설정: 테마·포인트 색·내 그림', async (t) => {
+test('설정: 테마·포인트 색·상황별 그림', async (t) => {
   const { app, window, errors } = await launch({ args: ['--demo'], env: isolatedEnv({ GITBELL_LANG: 'ko' }) });
   t.after(() => app.close());
   await window.waitForSelector('.row-item');
@@ -487,6 +487,8 @@ test('설정: 테마·포인트 색·내 그림', async (t) => {
   });
   const before = await colors();
   assert.equal(before.theme, 'default');
+  // 기본 테마는 예전 모습 그대로: 로고와 이름만 있고 그림은 없다.
+  assert.equal(await window.locator('.brand-face, .corner-picture, .theme-label').count(), 0);
 
   await window.keyboard.press('ControlOrMeta+,');
   await window.waitForSelector('#settings:not([hidden])');
@@ -507,23 +509,34 @@ test('설정: 테마·포인트 색·내 그림', async (t) => {
   await window.getByRole('radio', { name: '테마 색' }).click();
   await window.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() === '#e9ad1c');
 
-  // 내 그림: 고르기 창 대신 앱 아이콘을 고른 것으로 하고, 머리줄과 설정에 보이는지 본다. 지우면 사라진다.
+  // 상황별 그림: 다섯 상황 모두 처음에는 GitBell 고양이. 고르기 창 대신 앱 아이콘을 고른 것으로 하고, 그 상황에만 내 그림이 들어가는지 본다.
+  const mascots = () => window.locator('.picture-row .mascot').count();
+  assert.equal(await window.locator('.picture-row').count(), 5);
+  assert.equal(await mascots(), 5);
   await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); },
     require('node:path').join(__dirname, '..', '..', 'assets', 'icon.png'));
-  await window.getByRole('button', { name: '그림 고르기…' }).click();
-  await window.waitForSelector('.picture-preview');
-  assert.match(await window.locator('.picture-preview').getAttribute('src'), /^data:image\/png;base64,/);
-  await window.getByRole('button', { name: '지우기', exact: true }).click();
-  await window.waitForSelector('.picture-preview', { state: 'detached' });
-  await window.getByRole('button', { name: '그림 고르기…' }).click();
-  await window.waitForSelector('.picture-preview');
-  // 그림은 테마마다 따로: 다른 테마로 바꾸면 그 테마의 그림(없음)이 나오고, 돌아오면 다시 나온다.
+  await window.getByRole('button', { name: '새 알림: 그림 고르기…' }).click();
+  await window.waitForSelector('.picture-row img');
+  assert.match(await window.locator('.picture-row img').getAttribute('src'), /^data:image\/png;base64,/);
+  assert.equal(await mascots(), 4);
+  await window.getByRole('button', { name: '새 알림: 지우기' }).click();
+  await window.waitForSelector('.picture-row img', { state: 'detached' });
+  await window.getByRole('button', { name: '새 알림: 그림 고르기…' }).click();
+  await window.waitForSelector('.picture-row img');
+  // 그림은 테마마다 따로: 다른 테마로 바꾸면 그 테마의 그림(고양이)이 나오고, 돌아오면 다시 나온다.
   await window.getByRole('radio', { name: '치이카와' }).click();
-  await window.waitForSelector('.picture-preview', { state: 'detached' });
+  await window.waitForSelector('.picture-row img', { state: 'detached' });
   await window.getByRole('radio', { name: '우사기' }).click();
-  await window.waitForSelector('.picture-preview');
+  await window.waitForSelector('.picture-row img');
+  // 끄면 목록이 사라진다.
+  await window.getByRole('switch', { name: /상황별 그림/ }).click();
+  await window.waitForSelector('.picture-row', { state: 'detached' });
+  await window.getByRole('switch', { name: /상황별 그림/ }).click();
+  await window.waitForSelector('.picture-row');
   await window.click('.settings-header button');
   await window.waitForSelector('#settings', { state: 'hidden' });
-  assert.equal(await window.locator('.brand-picture').count(), 1);
+  // 머리줄: 로고 자리에 상황 그림, 이름 아래 테마 이름.
+  assert.equal(await window.locator('.header .brand-face').count(), 1);
+  assert.equal(await window.locator('.header .theme-label').textContent(), '우사기 테마');
   assert.deepEqual(errors, []);
 });

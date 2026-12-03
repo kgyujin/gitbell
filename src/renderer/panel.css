@@ -57,15 +57,23 @@
   }
 }
 
-/* 테마(themes.js): 바탕과 메뉴에 테마 색을 옅게 섞는다. 카드·hover·테두리는 반투명이라 그대로 어울린다. */
+/* 테마(themes.js): 바탕과 메뉴에 테마 색을 옅게 섞는다. 카드·hover·테두리는 반투명이라 그대로 어울린다.
+   --band는 캐릭터 테마의 머리줄 띠, --dot은 바탕의 물방울 무늬, --mascot-*은 GitBell 고양이 색. */
 :root[data-theme]:not([data-theme="default"]) {
   --bg: color-mix(in srgb, var(--tint) 45%, #f6f6f6);
   --layer: color-mix(in srgb, var(--tint) 25%, #fbfbfb);
+  --band: var(--tint);
+  --dot: color-mix(in srgb, var(--accent) 16%, transparent);
+  --mascot-fill: color-mix(in srgb, var(--tint) 60%, white);
+  --mascot-line: var(--accent-text);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme]:not([data-theme="default"]) {
     --bg: color-mix(in srgb, var(--accent) 9%, #1e1e1e);
     --layer: color-mix(in srgb, var(--accent) 8%, #2a2a2a);
+    --band: color-mix(in srgb, var(--accent) 24%, #262626);
+    --dot: color-mix(in srgb, var(--accent) 14%, transparent);
+    --mascot-fill: color-mix(in srgb, var(--accent) 28%, #2a2a2a);
   }
 }
 
@@ -146,9 +154,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 
 .brand { display: flex; align-items: center; gap: 6px; font-size: 14px; }
 .brand-logo { width: 20px; height: 20px; flex: none; }
-/* 내 그림(설정에서 고른 그림): 머리줄 이름 옆에 작게, 빈 목록에서는 크게. 누를 수 없는 꾸밈이다. */
-.brand-picture { height: 28px; max-width: 72px; margin: -4px 0; object-fit: contain; flex: none; pointer-events: none; }
-.empty-picture { max-width: 120px; max-height: 96px; object-fit: contain; pointer-events: none; }
+/* 캐릭터 테마: 머리줄 이름 아래 테마 이름, 로고 자리에 상황 그림(GitBell 고양이 또는 내 그림). */
+.brand-name { display: grid; line-height: 1.15; }
+.theme-label { font-size: 10px; font-weight: 600; color: var(--accent-text); }
 
 .count-badge {
   background: var(--accent);
@@ -334,7 +342,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
   height: 22px;
   border-radius: var(--radius);
   color: var(--secondary);
-  background: var(--bg);
+  background: var(--row-base, var(--bg));
 }
 .row-action.row-read { color: var(--accent-text); }
 .row-action .icon { width: 15px; height: 15px; }
@@ -465,6 +473,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 /* 아래에 '나중에 볼 항목'이 붙으면 조금 줄인다. */
 .empty.with-later { height: 160px; }
 .empty strong { font-size: 13px; font-weight: 500; }
+/* 빈 목록의 상황 그림. '나중에 볼 항목'이 붙어 빈 칸이 작으면 줄인다. */
+.empty-picture { width: 88px; height: 88px; }
+.empty.with-later .empty-picture { width: 48px; height: 48px; }
 .empty-icon { width: 28px; height: 28px; color: var(--secondary); stroke-width: 1.5; }
 
 .undo-bar {
@@ -629,7 +640,9 @@ code {
 .swatch .icon { width: 12px; height: 12px; }
 /* '다른 색': 투명한 색 고르기 칸을 견본 위에 덮어, 누르면 시스템 색 고르기 창이 열린다. */
 .swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
-.picture-preview { height: 32px; max-width: 64px; object-fit: contain; flex: none; }
+.picture-list { display: grid; gap: 4px; padding: 2px 0 6px 24px; }
+.picture-row { display: flex; align-items: center; gap: 8px; min-height: var(--control-lg); }
+.picture-preview { width: 32px; height: 32px; }
 
 .hidden-repo { display: flex; align-items: center; padding: 2px 0 2px 24px; font-size: 11px; }
 .hidden-repo span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -854,3 +867,30 @@ kbd, .shortcut {
 :is(button, a):not(.row-item, .spinning):hover .icon[data-i="rows"] [data-l="l0"] { --x0: 0px; --x1: 0px; --y0: -1.2px; --y1: 0.2px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
 :is(button, a):not(.row-item, .spinning):hover .icon[data-i="rows"] [data-l="l2"] { --x0: 0px; --x1: 0px; --y0: 1.2px; --y1: -0.2px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
 :is(button, a):not(.row-item, .spinning):hover .icon[data-i="userCheck"] [data-l="badge"] > [pathLength] { animation: k-draw 450ms ease-out; }
+
+/* MARK: 캐릭터 테마 꾸밈. 그림은 누를 수 없는 꾸밈이다. */
+.brand-face, .empty-picture, .corner-picture, .picture-preview { display: grid; place-items: center; flex: none; pointer-events: none; }
+.brand-face { width: 28px; height: 28px; margin: -4px 0; }
+.brand-face img, .empty-picture img, .corner-picture img, .picture-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.mascot { width: 100%; height: 100%; overflow: visible; }
+.mascot .body { fill: var(--mascot-fill); stroke: var(--mascot-line); stroke-width: 1; stroke-linejoin: round; }
+.mascot .face { fill: none; stroke: var(--mascot-line); stroke-width: 0.8; stroke-linecap: round; stroke-linejoin: round; }
+.mascot .fill { fill: var(--mascot-line); stroke: none; }
+.mascot .cheek { fill: var(--accent); opacity: 0.35; stroke: none; }
+.mascot .drop { fill: #6cb8ee; stroke: none; }
+
+/* 목록 오른쪽 아래 구석: 높이 0인 자리 위로 그림을 띄운다. 목록에 마우스를 올리면 흐려진다. */
+.corner-anchor { position: relative; height: 0; }
+.corner-picture { position: absolute; right: 16px; bottom: 8px; width: 72px; height: 72px; transition: opacity 0.15s; }
+.list:hover + .corner-anchor .corner-picture { opacity: 0.15; }
+
+/* 머리줄 띠, 물방울 바탕, 둥근 카드 줄, 말풍선 같은 요약 줄. */
+:root[data-theme]:not([data-theme="default"]) body {
+  background-image: radial-gradient(var(--dot) 1.2px, transparent 1.6px);
+  background-size: 16px 16px;
+}
+:root[data-theme]:not([data-theme="default"]) .header { background: var(--band); border-radius: 0 0 14px 14px; }
+:root[data-theme]:not([data-theme="default"]) .row-item { background: var(--layer); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 4px; }
+:root[data-theme]:not([data-theme="default"]) .row-item:hover { background: linear-gradient(var(--hover), var(--hover)), var(--layer); }
+:root[data-theme]:not([data-theme="default"]) .row-wrap, :root[data-theme]:not([data-theme="default"]) .pinned .row-action { --row-base: var(--layer); }
+:root[data-theme]:not([data-theme="default"]) .since-bar { margin: 6px 8px 2px; border: 1px solid var(--border); border-radius: 12px; background: var(--layer); }

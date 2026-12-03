@@ -105,10 +105,31 @@ function brandLogo() {
       <path d="${CAT_BELL}" stroke-width="1"/><path d="${CLAPPER}Z" stroke-width="1"/></g></svg>`;
 }
 
-/** 설정에서 고른 내 그림. 꾸밈이라 화면 읽기에는 읽히지 않는다. */
-function themePicture(className) {
-  const src = view.settings.themeImage;
-  return src ? `<img class="${className}" src="${esc(src)}" alt="" draggable="false">` : '';
+/** 캐릭터 테마에서 그림을 보이는지. 기본 테마는 지금 모습 그대로 둔다. */
+function showsPictures() {
+  return view.settings.theme !== 'default' && view.settings.showsPictures;
+}
+
+/** 지금 상황(themes.js의 SITUATIONS): 문제 > 알림 쉼 > 나를 기다리는 일이 3개 넘음 > 안 읽은 소식 > 다 읽음. */
+function currentSituation() {
+  if (view.problemMessage) return 'problem';
+  if (view.quiet && view.quiet.reason === 'paused') return 'paused';
+  if (view.waiting.count >= 3) return 'busy';
+  if (view.unreadCount > 0) return 'new';
+  return 'rest';
+}
+
+/** 그 상황의 그림: 사용자가 고른 그림, 없으면 GitBell 고양이. 꾸밈이라 화면 읽기에는 읽히지 않는다. */
+function situationPicture(situation, className) {
+  const src = view.settings.pictures[situation];
+  return `<span class="${className}">${src ? `<img src="${esc(src)}" alt="" draggable="false">` : mascot(situation)}</span>`;
+}
+
+/** 할 일이 쌓였거나 문제가 생기면 목록 오른쪽 아래 구석에 그림을 띄운다. 마우스를 올리면 흐려져 줄을 가리지 않는다. */
+function cornerPicture() {
+  const situation = currentSituation();
+  if (!showsPictures() || (situation !== 'busy' && situation !== 'problem')) return '';
+  return `<div class="corner-anchor">${situationPicture(situation, 'corner-picture')}</div>`;
 }
 
 function renderHeader() {
@@ -116,8 +137,13 @@ function renderHeader() {
   // 연결 안내 화면에는 목록이 없어 안 읽은 수와 '모두 읽음'을 보이지 않는다.
   const unread = view.unreadCount > 0 && !view.showsOnboarding
     ? `<span class="count-badge" aria-hidden="true">${view.unreadCount}</span><span class="sr-only">${esc(format('%lld unread', view.unreadCount))}</span>` : '';
+  const theme = THEMES.find((item) => item.id === view.settings.theme);
+  const name = theme && theme.id !== 'default'
+    ? `<span class="brand-name"><strong>GitBell</strong><span class="theme-label">${esc(format('%@ theme', t(theme.name)))}</span></span>`
+    : '<strong>GitBell</strong>';
+  const logo = showsPictures() && !view.showsOnboarding ? situationPicture(currentSituation(), 'brand-face') : brandLogo();
   $('#header').innerHTML = `
-    <span class="brand">${brandLogo()}<strong>GitBell</strong>${unread}${themePicture('brand-picture')}</span>
+    <span class="brand">${logo}${name}${unread}</span>
     <span class="spacer"></span>
     ${view.showsOnboarding ? '' : iconButton('search', keys(t('Search (Ctrl+F)')), 'data-ui="toggleSearch"', { active: view.showingSearch && !view.showingReviews })}
     ${view.unreadCount > 0 && !view.showsOnboarding ? iconButton('checkCircle', t('Mark all as read'), actionAttrs('markRead')) : ''}
@@ -230,12 +256,12 @@ function renderList() {
       return `<div class="${empty}">${icon('filter', 'empty-icon')}<strong>${esc(t('Nothing matches these filters'))}</strong>
         <button type="button" class="pill" ${actionAttrs('resetFilters')}>${esc(t('Reset filters'))}</button></div>${later}`;
     }
-    const picture = !view.isFirstLoad && themePicture('empty-picture');
+    const picture = !view.isFirstLoad && showsPictures() && situationPicture(currentSituation(), 'empty-picture');
     return `<div class="${empty}">${picture || icon(view.isFirstLoad ? 'hourglass' : 'checkCircle', 'empty-icon')}
       <strong>${esc(t(view.isFirstLoad ? 'Loading your GitHub activity…' : 'No activity yet'))}</strong>
       ${view.isFirstLoad ? '' : `<span class="secondary">${esc(t('New pull requests, reviews, merges and commits will show up here.'))}</span>`}</div>${later}`;
   }
-  return `<div class="list" id="list">${renderPinned()}${view.sections.map(renderSection).join('')}${renderSnoozed()}</div>`;
+  return `<div class="list" id="list">${renderPinned()}${view.sections.map(renderSection).join('')}${renderSnoozed()}</div>${cornerPicture()}`;
 }
 
 /** '여기까지 봤어요' 구분선을 그릴 항목: 최신순일 때, 마지막으로 본 때보다 오래된 첫 항목(맨 위가 아니면). */
@@ -545,11 +571,11 @@ function listSettings(s) {
   return settingsSection(t('List'), list.join('')) + settingsSection(t('Search'), searchHelp);
 }
 
-/** 모양: 테마, 포인트 색, 내 그림. 색 견본은 그린 뒤 paintSwatches가 칠한다(보안 정책이 style 속성을 막는다). */
+/** 모양: 테마, 포인트 색, 상황별 그림(캐릭터 테마). 색 견본은 그린 뒤 paintSwatches가 칠한다(보안 정책이 style 속성을 막는다). */
 function appearanceSettings(s) {
   const current = THEMES.find((theme) => theme.id === s.theme) || THEMES[0];
   const themes = `<div class="setting-block"><div class="setting-line">${icon('palette', 'row-icon secondary')}<span class="row-label"><span>${esc(t('Theme'))}</span>
-    <span class="subtitle">${esc(t('Chiikawa themes use only the characters’ colors.'))}</span></span></div>
+    <span class="subtitle">${esc(t('Chiikawa themes use the characters’ colors, with GitBell’s cat.'))}</span></span></div>
     <div class="theme-grid" role="radiogroup" aria-label="${esc(t('Theme'))}">${THEMES.map((theme) => `
       <button type="button" role="radio" class="theme-option${theme.id === current.id ? ' selected' : ''}" aria-checked="${theme.id === current.id}" ${actionAttrs('setOptions', { theme: theme.id })}>
         <span class="theme-swatch" data-tint="${theme.tint || ''}" data-color="${theme.id === 'default' ? (systemAccent || theme.accent) : theme.accent}"></span><span class="theme-name">${esc(t(theme.name))}</span></button>`).join('')}</div></div>`;
@@ -561,13 +587,17 @@ function appearanceSettings(s) {
       ${ACCENT_PRESETS.map((color) => `<button type="button" role="radio" class="swatch${s.accent === color ? ' selected' : ''}" aria-checked="${s.accent === color}" aria-label="${color}" data-color="${color}" ${actionAttrs('setOptions', { accent: color })}></button>`).join('')}
       <label class="swatch custom${custom ? ' selected' : ''}" title="${esc(t('Other color…'))}"${custom ? ` data-color="${s.accent}"` : ''}>${custom ? '' : icon('plus')}
         <input type="color" id="accentInput" value="${s.accent || themeColor}" aria-label="${esc(t('Other color…'))}"></label></div></div>`;
-  const picture = `<div class="setting-block"><div class="setting-line">${icon('image', 'row-icon secondary')}<span class="row-label"><span>${esc(t('My picture'))}</span>
-    <span class="subtitle">${esc(t('Each theme keeps its own picture, shown next to the name and when the list is empty. It stays on this computer.'))}</span></span>
-    ${themePicture('picture-preview')}</div>
-    <div class="row indent"><span class="spacer"></span>
-      ${s.themeImage ? `<button type="button" class="pill" ${actionAttrs('removeThemeImage')}>${esc(t('Remove'))}</button>` : ''}
-      <button type="button" class="pill" ${actionAttrs('pickThemeImage')}>${esc(t(s.themeImage ? 'Change…' : 'Choose a picture…'))}</button></div></div>`;
-  return [themes, DIVIDER, accent, DIVIDER, picture].join('');
+  if (current.id === 'default') return [themes, DIVIDER, accent].join('');
+  const pictures = switchRow({ symbol: 'image', title: t('Pictures by situation'), subtitle: t('GitBell’s cat changes its face. You can use your own picture instead.'),
+    on: s.showsPictures, action: 'setOptions', args: [{ showsPictures: !s.showsPictures }] })
+    + (s.showsPictures ? `<div class="picture-list">${SITUATIONS.map(([situation, label, face]) => {
+      const mine = Boolean(s.pictures[situation]);
+      return `<div class="picture-row">${situationPicture(situation, 'picture-preview')}
+        <span class="row-label"><span>${esc(t(label))}</span><span class="subtitle">${esc(t(mine ? 'My picture' : face))}</span></span>
+        ${mine ? `<button type="button" class="pill" aria-label="${esc(`${t(label)}: ${t('Remove')}`)}" ${actionAttrs('removeThemeImage', situation)}>${esc(t('Remove'))}</button>` : ''}
+        <button type="button" class="pill" aria-label="${esc(`${t(label)}: ${t('Choose a picture…')}`)}" ${actionAttrs('pickThemeImage', situation)}>${esc(t(mine ? 'Change…' : 'Choose…'))}</button></div>`;
+    }).join('')}</div>` : '');
+  return [themes, DIVIDER, accent, DIVIDER, pictures].join('');
 }
 
 /** 색 견본을 칠한다. 보안 정책(CSP)이 style 속성은 막지만 스크립트로 정하는 스타일(CSSOM)은 허용한다. */
