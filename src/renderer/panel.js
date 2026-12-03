@@ -1235,7 +1235,9 @@ async function start() {
     const list = $('#list');
     if (list) list.scrollTop = 0;
     refreshTimes(true);
+    // 지난번에 남은 초점(검색을 Esc로 닫으면 돋보기 단추로 돌아간다)은 지워, 열 때 단추가 골라진 것처럼 보이지 않게 한다.
     if (view.showingSearch) $('#searchInput').focus();
+    else document.activeElement?.blur();
   });
   // 숨은 동안에는 도는 아이콘(확인 중)을 멈춘다. 확인이 끝났다는 화면 자료는 패널이 숨어 있으면 오지 않아 계속 돌았다.
   bridge.onHidden(() => {

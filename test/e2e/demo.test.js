@@ -432,3 +432,18 @@ test('패널을 숨기면 도는 아이콘을 멈추고, 다시 열면 되살린
   await app.evaluate(({ app: electronApp }) => electronApp.emit('second-instance'));
   await window.waitForFunction(() => !document.documentElement.classList.contains('panel-hidden'));
 });
+
+// 검색을 Esc로 닫으면 초점이 돋보기 단추로 돌아간다. 그 상태로 패널을 닫았다 열면 돋보기가 골라진 것처럼 보였다.
+test('패널을 다시 열면 지난번 초점(돋보기) 고리가 남지 않는다', async (t) => {
+  const { app, window } = await launch({ args: ['--demo'] });
+  t.after(() => app.close());
+  await window.waitForSelector('.row-item');
+  await window.locator('[data-ui="toggleSearch"]').click();
+  await window.keyboard.type('api');
+  await window.keyboard.press('Escape');
+  assert.equal(await window.evaluate(() => document.activeElement.matches('[data-ui="toggleSearch"]:focus-visible')), true);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide());
+  await app.evaluate(({ BrowserWindow }) => { const panel = BrowserWindow.getAllWindows()[0]; panel.show(); panel.webContents.send('shown', 600); });
+  await window.waitForFunction(() => !document.activeElement.matches(':focus-visible'));
+  assert.equal(await window.evaluate(() => document.activeElement === document.body), true);
+});
