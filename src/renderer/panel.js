@@ -859,7 +859,9 @@ function openMenu(name, arg, anchor, opener = null) {
   menu.style.top = `${Math.max(8, below + height > room ? room - height : below)}px`;
   if (opener && opener.hasAttribute('aria-haspopup')) opener.setAttribute('aria-expanded', 'true');
   // 키보드로도 바로 고를 수 있게 골라진 항목(없으면 첫 항목)에 초점을 둔다.
-  const first = menu.querySelector('.option[aria-checked="true"]') || menu.querySelector('.option');
+  // 우클릭 메뉴는 맨 위 항목에(저장소 알림 범위의 골라진 항목이 아니라).
+  const chosen = name === 'repoMenu' || name === 'sortMenu' ? menu.querySelector('.option[aria-checked="true"]') : null;
+  const first = chosen || menu.querySelector('.option');
   if (first) first.focus();
 }
 
