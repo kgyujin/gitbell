@@ -33,8 +33,6 @@ const SINGULAR = Object.freeze({
   "Couldn't read %lld repositories:": "Couldn't read %lld repository:",
   '%lld new activities': '%lld new activity',
   'Marked %lld items as read': 'Marked %lld item as read',
-  '%lld activities': '%lld activity',
-  '%lld active days': '%lld active day',
   '%lld updates while notifications were off': '%lld update while notifications were off',
   '%lld unread updates': '%lld unread update',
 });

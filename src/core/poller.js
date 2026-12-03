@@ -6,6 +6,7 @@ const { firstLine } = require('./text-preview');
 const EventBuilder = require('./event-builder');
 const WatchState = require('./watch-state');
 const Attention = require('./attention');
+const MyReviews = require('./my-reviews');
 
 /** GitHub이 받는 꼴의 ISO 시각(밀리초 없음). */
 function iso(ms) {
@@ -46,7 +47,7 @@ async function inChunks(list, size, work, stop = () => false) {
  * @returns {Promise<{state: object, newEvents: object[], failedRepos: string[]}>}
  */
 async function refresh(api, current, { now, includeOwn, readAll = false, config = WatchState.DEFAULT_CONFIG }) {
-  const state = WatchState.clone(WatchState.migrated(current, now));
+  const state = WatchState.clone(WatchState.migrated(current));
   if (state.me === '') {
     state.me = (await api.get('user')).login;
   }
@@ -109,6 +110,7 @@ async function refresh(api, current, { now, includeOwn, readAll = false, config 
   for (const event of state.history) {
     if (event.kind === 'reviewRequested' && event.isUnread && resolved.has(`${event.repo}#${event.number}`)) event.isUnread = false;
   }
+  MyReviews.update(state, read, state.me, now);
   const newEvents = WatchState.apply(state, [...events, ...requests.events], { now, includeOwn, config });
   if (notifications) WatchState.rememberThreads(state, notifications);
 
@@ -133,7 +135,7 @@ async function refresh(api, current, { now, includeOwn, readAll = false, config 
 async function collect(api, repos, sinceFor, config, { me = '', threadKeys = new Set() } = {}) {
   const sinceOf = typeof sinceFor === 'function' ? sinceFor : () => sinceFor;
   const events = [];
-  /** 읽은 저장소의 PR 목록과 거기서 찾은 내게 온 리뷰 요청. */
+  /** 읽은 저장소의 PR 목록, 거기서 찾은 내게 온 리뷰 요청, 바뀐 PR의 리뷰('내 리뷰'에 쓴다). */
   const read = {};
   const failed = [];
   /** 실패한 저장소 중 잠시 뒤 다시 읽을 만한 것(네트워크·서버 오류). */
@@ -144,7 +146,7 @@ async function collect(api, repos, sinceFor, config, { me = '', threadKeys = new
     const since = sinceOf(repo);
     try {
       const raw = await snapshot(api, repo, since, config);
-      read[repo] = { pulls: raw.pulls, requests: Attention.reviewRequestsFrom(raw.pulls, repo, me, threadKeys) };
+      read[repo] = { pulls: raw.pulls, requests: Attention.reviewRequestsFrom(raw.pulls, repo, me, threadKeys), reviewsByPR: raw.reviewsByPR };
       return { repo, built: EventBuilder.build(raw, repo, since, me) };
     } catch (error) {
       return { repo, built: null, error };
@@ -202,7 +204,8 @@ function slimPulls(pulls) {
     requested_reviewers: Array.isArray(pull.requested_reviewers) ? pull.requested_reviewers.map((user) => user && user.login).filter(Boolean) : [],
     requested_teams: Array.isArray(pull.requested_teams) ? pull.requested_teams.map((team) => team && team.slug).filter(Boolean) : [],
     user: pull.user ? { login: pull.user.login, avatar_url: pull.user.avatar_url } : null,
-    head: pull.head ? { ref: pull.head.ref, repo: pull.head.repo ? { full_name: pull.head.repo.full_name } : null } : null,
+    // sha: 내가 리뷰한 뒤 새 커밋이 들어왔는지 본다('내 리뷰').
+    head: pull.head ? { ref: pull.head.ref, sha: pull.head.sha, repo: pull.head.repo ? { full_name: pull.head.repo.full_name } : null } : null,
   }));
 }
 
@@ -225,7 +228,7 @@ async function reviewsFor(api, repo, numbers, config) {
   return Object.fromEntries(reviews);
 }
 
-const REVIEW_FIELDS = 'databaseId state body submittedAt url author { __typename login avatarUrl }';
+const REVIEW_FIELDS = 'databaseId state body submittedAt url commit { oid } author { __typename login avatarUrl }';
 
 async function reviewsByGraphQL(api, repo, numbers) {
   const [owner, name] = repo.split('/');
@@ -252,6 +255,7 @@ function restReview(node) {
     body: node.body || '',
     submitted_at: node.submittedAt,
     html_url: node.url,
+    commit_id: (node.commit && node.commit.oid) || null,
     user: login ? { login, avatar_url: author.avatarUrl || null } : null,
   };
 }

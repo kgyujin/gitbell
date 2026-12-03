@@ -29,6 +29,8 @@ function fakeGitHub(clock) {
     patches: [],
     pulls: [pull(5, 'me'), pull(6, 'amy')],
     comments: [],
+    /** PR 번호 → 리뷰(REST 모양). */
+    reviews: {},
     threads: {},
     comment(number, login, body = null) {
       const at = clock.now();
@@ -50,7 +52,7 @@ function fakeGitHub(clock) {
       if (path.startsWith('notifications')) return copy(Object.values(gh.threads));
       if (path.startsWith('repos/o/r/pulls/comments')) return [];
       if (path.startsWith('repos/o/r/pulls?')) return copy(gh.pulls);
-      if (/repos\/o\/r\/pulls\/\d+\/reviews/.test(path)) return [];
+      if (/repos\/o\/r\/pulls\/\d+\/reviews/.test(path)) return copy(gh.reviews[path.split('/')[4]] || []);
       if (path.startsWith('repos/o/r/issues/comments')) {
         const since = Date.parse(new URL(path, 'https://x/').searchParams.get('since'));
         return copy(gh.comments.filter((item) => Date.parse(item.created_at) >= since));

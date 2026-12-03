@@ -10,7 +10,7 @@ const { DEFAULT_CONFIG } = require('../../src/core/watch-state');
 
 const node = (id, state, login, typename = 'User') => ({
   databaseId: id, state, body: '', submittedAt: '2026-11-09T05:50:00Z', url: `https://github.com/o/r/pull/1#pullrequestreview-${id}`,
-  author: { __typename: typename, login, avatarUrl: `https://avatars/${login}` },
+  commit: { oid: 'c1' }, author: { __typename: typename, login, avatarUrl: `https://avatars/${login}` },
 });
 
 test('리뷰: 바뀐 PR 여러 개를 GraphQL 한 번으로 읽고 REST 모양으로 바꾼다', async () => {
@@ -29,7 +29,7 @@ test('리뷰: 바뀐 PR 여러 개를 GraphQL 한 번으로 읽고 REST 모양�
   assert.match(queries[0].query, /p2: pullRequest\(number: 2\)/);
   assert.deepEqual(reviews[1][0], {
     id: 11, state: 'APPROVED', body: '', submitted_at: '2026-11-09T05:50:00Z',
-    html_url: 'https://github.com/o/r/pull/1#pullrequestreview-11', user: { login: 'amy', avatar_url: 'https://avatars/amy' },
+    html_url: 'https://github.com/o/r/pull/1#pullrequestreview-11', commit_id: 'c1', user: { login: 'amy', avatar_url: 'https://avatars/amy' },
   });
   assert.equal(reviews[1][1].user.login, 'helper[bot]', 'GraphQL의 봇 로그인에 REST처럼 [bot]을 붙인다');
   assert.equal(Object.hasOwn(reviews, 2), false, '읽지 못한 PR은 결과에서 뺀다(리뷰 없음으로 기억하지 않게)');
@@ -100,7 +100,7 @@ test('리뷰: PR이 그대로면(updated_at이 같으면) 다음 확인에서 �
     graphql: 0, sizes: {}, reviews: [node(11, 'APPROVED', 'amy')],
     pulls: [{ number: 1, title: 'PR', html_url: 'https://github.com/o/r/pull/1', body: big, base: { repo: { description: big } },
       created_at: '2026-11-09T05:00:00Z', updated_at: '2026-11-09T05:50:00Z', merged_at: null, closed_at: null, merge_commit_sha: null,
-      user: { login: 'amy', avatar_url: 'a', bio: big }, head: { ref: 'b', repo: { full_name: 'o/r', description: big } } }],
+      user: { login: 'amy', avatar_url: 'a', bio: big }, head: { ref: 'b', sha: 'c1', repo: { full_name: 'o/r', description: big } } }],
   };
   const { cache, api } = cachedAPI(world);
   const since = '2026-11-09T05:40:00Z';
@@ -123,7 +123,7 @@ test('리뷰: PR이 그대로면(updated_at이 같으면) 다음 확인에서 �
   assert.deepEqual(Object.keys(third.pulls[0]).sort(),
     ['closed_at', 'created_at', 'draft', 'head', 'html_url', 'merge_commit_sha', 'merged_at', 'number', 'requested_reviewers',
       'requested_teams', 'state', 'title', 'updated_at', 'user']);
-  assert.deepEqual(third.pulls[0].head, { ref: 'b', repo: { full_name: 'o/r' } });
+  assert.deepEqual(third.pulls[0].head, { ref: 'b', sha: 'c1', repo: { full_name: 'o/r' } });
 });
 
 test('리뷰: GraphQL이 PR 하나를 오류로 비워 보내면 기억하지 않고 다음 확인에서 다시 읽는다', async () => {

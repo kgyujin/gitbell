@@ -43,9 +43,8 @@ test('저장이 실패해도 확인 반복은 다음 확인을 잡는다', async
   const model = makeModel(gh, clock, null, { store });
   t.after(() => model.stop());
   await model.refresh();
-  // 지난 활동 불러오기 결과를 넣는 순간 저장이 실패하던 경우(예전에는 반복이 소리 없이 멈췄다).
+  // 저장이 실패하던 경우(예전에는 반복이 소리 없이 멈췄다).
   store.locked = true;
-  model.pendingBackfill = { daily: {}, start: '2026-06-01T00:00:00Z', cutoff: '2026-11-26T09:00:00Z' };
   model.restartLoop();
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.notEqual(model.timer, null, '다음 확인이 잡혀 있다');
