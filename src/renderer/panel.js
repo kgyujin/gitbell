@@ -1088,9 +1088,10 @@ document.addEventListener('keydown', (event) => {
   if (listShortcut(event, key)) return;
   if (event.key === 'Escape') {
     if (!$('#menu').hidden) closeMenu({ returnFocus: true });
-    else if (view.showingSearch) toggleSearch(false);
+    // 설정·내 리뷰 화면이 보이면 그 뒤에 숨은 검색칸보다 먼저 닫는다.
     else if (view.showingSettings) bridge.action('setShowingSettings', false);
     else if (view.showingReviews) bridge.action('setShowingReviews', false);
+    else if (view.showingSearch) toggleSearch(false);
     else bridge.action('hidePanel');
   }
 });

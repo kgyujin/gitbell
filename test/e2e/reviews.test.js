@@ -13,6 +13,8 @@ test('내 리뷰: 리뷰할 수 있는 PR과 내가 리뷰한 PR을 보이고 Es
   window.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()); });
 
   await window.waitForSelector('.row-item');
+  // 검색칸을 열어 둔 채 들어가도 Esc는 보이는 '내 리뷰'부터 닫는다.
+  await window.keyboard.press('/');
   await window.getByRole('button', { name: 'My reviews', exact: true }).click();
   await window.waitForSelector('#reviews:not([hidden]) .row-item');
   assert.equal(await window.locator('#main').isVisible(), false);
@@ -35,6 +37,7 @@ test('내 리뷰: 리뷰할 수 있는 PR과 내가 리뷰한 PR을 보이고 Es
   await window.keyboard.press('Escape');
   await window.waitForSelector('#reviews', { state: 'hidden' });
   assert.equal(await window.locator('#main').isVisible(), true);
+  assert.equal(await window.locator('#searchBox').isVisible(), true, '검색칸은 그대로 열려 있다');
   assert.deepEqual(errors, []);
   assert.deepEqual(consoleErrors, []);
 });
