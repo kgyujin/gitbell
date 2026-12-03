@@ -2,6 +2,7 @@
 // Linux에서는 화면이 필요해 xvfb-run으로 돌린다(npm run test:e2e:linux). Windows·macOS는 그대로 돌린다.
 'use strict';
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
@@ -66,8 +67,16 @@ async function startFakeGitHub({ token, routes }) {
       response.writeHead(404, { 'Content-Type': 'application/json' });
       return response.end('{"message":"Not Found"}');
     }
-    response.writeHead(200, { 'Content-Type': 'application/json' });
-    response.end(JSON.stringify(match[1]));
+    // 실제 GitHub처럼 ETag를 주고, 바뀐 것이 없으면 304로 답한다.
+    const text = JSON.stringify(match[1]);
+    const etag = `"${crypto.createHash('sha1').update(text).digest('hex')}"`;
+    if (request.headers['if-none-match'] === etag) {
+      requests.at(-1).notModified = true;
+      response.writeHead(304, { ETag: etag });
+      return response.end();
+    }
+    response.writeHead(200, { 'Content-Type': 'application/json', ETag: etag });
+    response.end(text);
   });
   server.routes = routes;
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

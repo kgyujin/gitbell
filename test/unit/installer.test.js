@@ -34,6 +34,30 @@ test('설치기: 0.5.x npx 설치본 자리를 안다(Windows)', () => {
   assert.equal(paths.data, path.join('C:\\R', 'GitBell'));
 });
 
+test('설치기: 0.5.x 흔적을 지울 때 0.6 설치본(같은 폴더)은 건드리지 않는다(Windows)', (t) => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gitbell-legacy-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.mock.method(console, 'log', () => {});
+  const paths = installer.windowsPaths({ LOCALAPPDATA: path.join(root, 'L'), APPDATA: path.join(root, 'R') });
+  const touch = (file) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, ''); };
+
+  // 0.6 설치본 + 남은 0.5.x 폴더: 0.5.x 폴더만 지운다.
+  touch(paths.exe);
+  touch(paths.uninstaller);
+  touch(path.join(paths.legacyApp, 'package.json'));
+  assert.equal(installer.removeLegacyWindows(paths), true);
+  assert.equal(fs.existsSync(paths.legacyApp), false);
+  assert.equal(fs.existsSync(paths.exe), true, '0.6 앱은 그대로');
+
+  // 0.5.x만 있으면 폴더째 지운다.
+  fs.rmSync(paths.installDir, { recursive: true });
+  touch(path.join(paths.legacyApp, 'package.json'));
+  assert.equal(installer.removeLegacyWindows(paths), true);
+  assert.equal(fs.existsSync(paths.installDir), false);
+});
+
 test('설치기: 버전·도움말을 보이고, 모르는 명령은 실패한다', () => {
   const run = (...args) => spawnSync(process.execPath, [path.join(__dirname, '../../bin/gitbell.js'), ...args],
     { encoding: 'utf8', env: { ...process.env, GITBELL_LANG: 'en' } });

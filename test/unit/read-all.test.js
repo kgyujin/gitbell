@@ -5,93 +5,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { AppModel } = require('../../src/app-model');
-const { createL10n } = require('../../src/l10n');
-const { GitHubError } = require('../../src/core/github-api');
+const { withUnread } = require('./fake-github');
 
-const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
-
-function clockAt(start) {
-  let ms = Date.parse(start);
-  return { now: () => new Date(ms).toISOString(), advance: (minutes) => { ms += minutes * 60000; } };
-}
-
-/** 저장소 하나(o/r), PR 두 개(#5 내 PR, #6), 댓글이 달리면 그 PR의 알림 스레드가 안 읽음이 되는 GitHub. */
-function fakeGitHub(clock) {
-  const pull = (number, login) => ({
-    number, title: `PR ${number}`, html_url: `https://github.com/o/r/pull/${number}`, user: { login }, head: { ref: `b${number}` },
-    created_at: '2026-11-20T00:00:00Z', updated_at: '2026-11-20T00:00:00Z', merged_at: null, closed_at: null, merge_commit_sha: null,
-  });
-  const gh = {
-    /** GitHub 서버 시계가 이 PC보다 빠른 정도(ms). */
-    skewMs: 0,
-    gate: null,
-    patches: [],
-    pulls: [pull(5, 'me'), pull(6, 'amy')],
-    comments: [],
-    threads: {},
-    comment(number, login) {
-      const at = clock.now();
-      const id = 1000 + gh.comments.length;
-      gh.comments.push({ id, issue_url: `https://api.github.com/repos/o/r/issues/${number}`, html_url: `https://github.com/o/r/pull/${number}#c${id}`,
-        user: { login }, body: `comment ${id}`, created_at: at });
-      const thread = gh.threads[number] || { id: String(9000 + number), last_read_at: null, repository: { full_name: 'o/r' },
-        subject: { type: 'PullRequest', url: `https://api.github.com/repos/o/r/pulls/${number}` } };
-      Object.assign(thread, { unread: true, updated_at: at });
-      gh.threads[number] = thread;
-      gh.pulls.find((item) => item.number === number).updated_at = at;
-    },
-    async get(path) {
-      if (gh.gate) await gh.gate;
-      const copy = (value) => JSON.parse(JSON.stringify(value));
-      if (path === 'user') return { login: 'me' };
-      if (path.startsWith('user/repos')) return [{ full_name: 'o/r', pushed_at: clock.now(), archived: false }];
-      if (path.startsWith('notifications')) return copy(Object.values(gh.threads));
-      if (path.startsWith('repos/o/r/pulls/comments')) return [];
-      if (path.startsWith('repos/o/r/pulls?')) return copy(gh.pulls);
-      if (/repos\/o\/r\/pulls\/\d+\/reviews/.test(path)) return [];
-      if (path.startsWith('repos/o/r/issues/comments')) {
-        const since = Date.parse(new URL(path, 'https://x/').searchParams.get('since'));
-        return copy(gh.comments.filter((item) => Date.parse(item.created_at) >= since));
-      }
-      if (path.startsWith('repos/o/r/activity')) return [];
-      throw new GitHubError('http', path, 404);
-    },
-    async patch(path) {
-      if (gh.patchGate) await gh.patchGate;
-      const id = path.split('/').pop();
-      gh.patches.push(id);
-      const thread = Object.values(gh.threads).find((item) => item.id === id);
-      if (thread) Object.assign(thread, { unread: false, last_read_at: iso(Date.parse(clock.now()) + gh.skewMs) });
-    },
-  };
-  return gh;
-}
-
-function makeModel(gh, clock, settings = null) {
-  return new AppModel({
-    store: { loadState: () => null, saveState() {}, loadSettings: () => settings, saveSettings() {} },
-    tokens: { resolve: async () => ({ value: 't', source: 'saved' }), save: () => true, remove() {} },
-    createAPI: () => gh,
-    notifier: { post() {}, postTest() {}, postUpdate() {}, dismiss() {} },
-    system: { openURL() {}, copyText() {}, getLaunchAtLogin: () => false, setLaunchAtLogin() {} },
-    l10n: createL10n({ korean: false }),
-    version: '0.6.1',
-    now: clock.now,
-    undoMs: 50,
-  });
-}
-
-/** 첫 확인(조용히 채움) 뒤에 댓글을 달고 다시 확인해, 안 읽은 항목이 있는 상태를 만든다. */
-async function withUnread(comments, settings) {
-  const clock = clockAt('2026-11-26T09:00:00Z');
-  const gh = fakeGitHub(clock);
-  const model = makeModel(gh, clock, settings);
-  await model.refresh();
-  clock.advance(5);
-  for (const [number, login] of comments) { gh.comment(number, login); clock.advance(1); }
-  await model.refresh();
-  return { clock, gh, model };
+/** '되돌리기'를 누를 수 있는 시간(undoMs)이 지나 GitHub 알림에 반영할 때까지 기다린다. */
+async function afterUndo(model) {
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  await model.pendingSync;
 }
 
 const unread = (model) => model.state.history.filter((event) => event.isUnread).map((event) => `${event.actor}#${event.number}`);
@@ -109,7 +28,7 @@ test('모두 읽음: 필터·검색과 상관없이 모두 읽음이 되고, 트
 test("모두 읽음: '봇 활동 숨기기'를 켜도 숨긴 봇 댓글까지 읽고, GitHub 알림도 읽음으로 바꾼다", async () => {
   const { gh, model } = await withUnread([[5, 'amy'], [5, 'ci[bot]']], { display: { hidesBots: true } });
   model.markRead();
-  await model.pendingSync;
+  await afterUndo(model);
   assert.deepEqual(unread(model), [], '숨긴 봇 댓글도 읽음');
   assert.equal(gh.threads[5].unread, false, 'GitHub 알림도 읽음(전에는 숨긴 봇 댓글 때문에 바꾸지 않았다)');
 });
@@ -118,7 +37,7 @@ test("묶음 '읽음 표시': 숨긴 봇 댓글이 남아 있어도 보이는 �
   const { gh, model } = await withUnread([[5, 'amy'], [5, 'ci[bot]']], { display: { hidesBots: true } });
   const section = model.viewModel().sections[0];
   model.markSectionRead(section.id);
-  await model.pendingSync;
+  await afterUndo(model);
   assert.deepEqual(gh.patches, ['9005']);
   assert.deepEqual(unread(model), [], 'GitHub에서 읽은 스레드의 숨긴 봇 댓글도 읽음으로 맞춘다');
 });
@@ -131,11 +50,10 @@ test('모두 읽음: 확인(새로고침)이 도는 동안 눌러도 GitHub 동�
   const running = model.refresh();
   await new Promise((resolve) => setImmediate(resolve));
   model.markRead();
-  const sync = model.pendingSync;
+  await afterUndo(model);
   gh.gate = null;
   release();
   await running;
-  await sync;
   assert.deepEqual(unread(model), []);
   assert.equal(gh.threads[5].unread, false);
   assert.equal(model.state.threads['o/r#5'].syncedAt != null, true, '동기화 기록이 남는다');
@@ -146,8 +64,9 @@ test('되돌리기: GitHub 서버 시계가 조금 빨라도, 다음 확인이 �
   const { clock, gh, model } = await withUnread([[5, 'amy']]);
   gh.skewMs = 3000;
   model.markRead();
+  model.finishUndo();
   await model.pendingSync;
-  model.undoMarkRead();
+  model.markUnread(model.state.history[0].id);
   assert.equal(model.unreadCount, 1);
   clock.advance(2);
   await model.refresh();
@@ -161,17 +80,33 @@ test('되돌리기: GitHub 서버 시계가 조금 빨라도, 다음 확인이 �
   assert.equal(model.unreadCount, 0);
 });
 
-test('되돌리기: GitHub 요청이 끝나기 전에 되돌리면 그 스레드는 GitHub에서 읽음으로 바꾸지 않는다', async () => {
+test('되돌리기: 되돌리면 GitHub 알림은 건드리지 않는다(GitHub에는 안 읽음으로 되돌리는 기능이 없다)', async () => {
   const { gh, model } = await withUnread([[5, 'amy'], [6, 'bob']]);
-  let release;
-  gh.patchGate = new Promise((resolve) => { release = resolve; });
   model.markRead();
-  const sync = model.pendingSync;
-  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(gh.patches, [], '되돌리기를 누를 수 있는 동안에는 GitHub에 보내지 않는다');
   model.undoMarkRead();
-  gh.patchGate = null;
-  release();
-  await sync;
-  assert.deepEqual(gh.patches.length, 1, '이미 보낸 첫 요청 하나뿐, 되돌린 뒤의 스레드는 보내지 않는다');
-  assert.equal(model.unreadCount, 2, '되돌린 항목은 그대로 안 읽음');
+  await afterUndo(model);
+  assert.deepEqual(gh.patches, [], '되돌렸으니 GitHub 알림은 안 읽음 그대로');
+  assert.equal(gh.threads[5].unread, true);
+  assert.equal(model.unreadCount, 2);
+});
+
+test('되돌리기 시간이 지나면 GitHub 알림을 읽음으로 바꾼다', async () => {
+  const { gh, model } = await withUnread([[5, 'amy'], [6, 'bob']]);
+  model.markRead();
+  await afterUndo(model);
+  assert.deepEqual(gh.patches.sort(), ['9005', '9006']);
+  assert.equal(model.viewModel().readUndo, null);
+});
+
+test('되돌리기: 다른 묶음을 또 읽으면 앞의 것은 바로 GitHub에 반영한다', async () => {
+  const { gh, model } = await withUnread([[5, 'amy'], [6, 'bob']]);
+  const byPull = (number) => model.state.history.filter((event) => event.number === number);
+  model.markEventsRead(byPull(5));
+  assert.deepEqual(gh.patches, []);
+  model.markEventsRead(byPull(6));
+  await model.pendingSync;
+  assert.equal(gh.patches.length, 1, '앞 묶음은 이제 되돌릴 수 없으니 반영한다');
+  await afterUndo(model);
+  assert.equal(gh.patches.length, 2);
 });

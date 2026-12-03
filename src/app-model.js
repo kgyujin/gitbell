@@ -91,7 +91,7 @@ class AppModel {
     this.deps = { now: () => new Date().toISOString(), fetchLatestVersion: async () => null, isOnline: () => true, ...deps };
     this.l10n = deps.l10n;
     this.listeners = new Set();
-    this.state = WatchState.migrated(this.deps.store.loadState());
+    this.state = WatchState.migrated(this.deps.store.loadState(), this.deps.now());
     this.settings = normalizeSettings(this.deps.store.loadSettings());
     this.search = '';
     this.isRefreshing = false;
@@ -155,14 +155,20 @@ class AppModel {
     const generation = this.loopGeneration;
     const tick = async () => {
       this.timer = null;
-      await this.refresh();
-      // 새 버전은 첫 확인 때와 그 뒤 1시간마다 확인한다(GitHub Releases에 작은 요청 하나라 부담이 없다).
-      // 마지막 확인 시각으로 재서, 간격을 바꾸거나 잠자기에서 깨어 반복을 새로 시작해도 1시간 주기가 흐트러지지 않는다.
-      if (Date.parse(this.deps.now()) - this.lastUpdateCheck >= UPDATE_CHECK_MINUTES * 60 * 1000) {
-        await this.checkForUpdate();
+      try {
+        await this.refresh();
+        // 새 버전은 첫 확인 때와 그 뒤 1시간마다 확인한다(GitHub Releases에 작은 요청 하나라 부담이 없다).
+        // 마지막 확인 시각으로 재서, 간격을 바꾸거나 잠자기에서 깨어 반복을 새로 시작해도 1시간 주기가 흐트러지지 않는다.
+        if (Date.parse(this.deps.now()) - this.lastUpdateCheck >= UPDATE_CHECK_MINUTES * 60 * 1000) {
+          await this.checkForUpdate();
+        }
+      } catch (error) {
+        // 예상하지 못한 오류가 나도 다음 확인은 잡는다(반복이 소리 없이 멈추지 않게).
+        console.error('GitBell: check failed', error);
+      } finally {
+        // 확인하는 동안 간격이 바뀌어 새 반복이 시작됐으면 이 반복은 여기서 끝난다.
+        if (generation === this.loopGeneration) this.timer = setTimeout(tick, this.settings.refreshMinutes * 60 * 1000);
       }
-      // 확인하는 동안 간격이 바뀌어 새 반복이 시작됐으면 이 반복은 여기서 끝난다.
-      if (generation === this.loopGeneration) this.timer = setTimeout(tick, this.settings.refreshMinutes * 60 * 1000);
     };
     this.timer = setTimeout(tick, 0);
   }
@@ -180,8 +186,8 @@ class AppModel {
       return;
     }
     this.isRefreshing = true;
-    this.emit();
     try {
+      this.emit();
       do {
         this.refreshAgain = false;
         await this.refreshOnce();
@@ -244,7 +250,7 @@ class AppModel {
   }
 
   async refreshOnce() {
-    const account = this.accountGeneration;
+    let account = this.accountGeneration;
     // API 한도에 걸렸으면 풀리는 시각까지는 보내지 않는다(보내도 실패하고 2차 한도 위험만 커진다).
     if (this.problem && this.problem.type === 'rateLimited' && this.problem.resetAt
       && Date.parse(this.problem.resetAt) > Date.parse(this.deps.now())) return;
@@ -263,11 +269,14 @@ class AppModel {
       }
       this.tokenSource = token.source;
       const api = this.deps.createAPI(token.value);
-      // gh auth login으로 다른 계정에 로그인했으면(토큰이 바뀌었는데 401은 아님) 앞 계정의 기록을 이어 쓰면
+      // 다른 계정의 토큰이면(gh auth login·gh auth switch, 새로 넣은 토큰) 앞 계정의 기록을 이어 쓰면
       // 새 계정의 하루치가 모두 새 알림이 되고 내 활동도 거르지 못한다. 그래서 첫 실행처럼 다시 채운다.
-      if (this.lastTokenValue && this.lastTokenValue !== token.value && this.state.me) {
-        const login = await api.get('user').then((user) => user.login, () => null);
-        if (login && login !== this.state.me) this.state = WatchState.createState();
+      // 앱을 켠 뒤 처음 확인할 때도 확인한다(꺼져 있는 동안 계정을 바꿨을 수 있다). 확인하지 못하면 이번 확인은 멈춘다.
+      if (this.lastTokenValue !== token.value && this.state.me) {
+        const { login } = await api.get('user');
+        if (account !== this.accountGeneration) return;
+        if (login !== this.state.me) this.resetAccount();
+        account = this.accountGeneration;
       }
       this.lastTokenValue = token.value;
       const unreadBefore = new Set(this.state.history.filter((e) => e.isUnread).map((e) => e.id));
@@ -422,11 +431,11 @@ class AppModel {
    * GitBell에서 읽은 항목의 알림을 알림 센터에서도 지운다(이미 본 알림이 쌓이지 않게).
    * 보이는 안 읽은 항목이 하나도 없으면 여러 항목을 묶은 요약 알림까지 지운다.
    */
-  dismissRead(before) {
+  dismissRead(before, { sync = true } = {}) {
     const after = this.unreadIds();
     const ids = [...before].filter((id) => !after.has(id));
     if (ids.length && this.deps.notifier.dismiss) this.deps.notifier.dismiss(ids, this.unreadCount === 0);
-    if (ids.length) this.syncReadsToGitHub(ids);
+    if (ids.length && sync) this.syncReadsToGitHub(ids);
   }
 
   /**
@@ -502,22 +511,33 @@ class AppModel {
     this.saveState();
     this.offerUndo(ids);
     this.emit();
-    this.dismissRead(before);
+    // GitHub에는 '안 읽음으로 되돌리기'가 없어서, GitHub 알림은 되돌리기를 누를 수 있는 동안 기다렸다가 바꾼다.
+    this.dismissRead(before, { sync: false });
   }
 
   /** 잘못 눌렀을 때 되돌릴 수 있게 방금 읽음으로 바꾼 항목을 잠시(undoMs) 남긴다. */
   offerUndo(ids) {
+    // 앞의 되돌리기는 이제 누를 수 없으니 그 항목은 바로 GitHub에 반영한다.
+    this.finishUndo();
     // stamp: 같은 개수를 다시 읽음으로 바꿔도 새 되돌리기로 알아보게(화면 읽기 알림) 매번 다른 값을 둔다.
     this.undoStamp = (this.undoStamp || 0) + 1;
     const undo = { ids, stamp: this.undoStamp };
     this.readUndo = undo;
     const timer = setTimeout(() => {
       if (this.readUndo !== undo) return;
-      this.readUndo = null;
+      this.finishUndo();
       this.emit();
     }, this.deps.undoMs ?? UNDO_MS);
     // 테스트나 앱 종료를 이 타이머가 붙잡지 않게 한다.
     if (timer.unref) timer.unref();
+  }
+
+  /** 되돌리기 시간이 끝났다: 읽음으로 바꾼 항목을 GitHub 알림에도 반영한다(되돌린 항목은 이미 안 읽음이라 빠진다). */
+  finishUndo() {
+    const undo = this.readUndo;
+    if (!undo) return;
+    this.readUndo = null;
+    this.syncReadsToGitHub(undo.ids);
   }
 
   undoMarkRead() {
@@ -653,38 +673,63 @@ class AppModel {
     if (!trimmed) return;
     this.tokenSaveFailed = !this.deps.tokens.save(trimmed);
     if (this.tokenSaveFailed) return this.emit();
-    // 다른 계정일 수 있으니 기록을 비우고 첫 실행처럼 다시 채운다.
+    return this.tokenChanged();
+  }
+
+  removeSavedToken() {
+    this.deps.tokens.remove();
+    return this.tokenChanged();
+  }
+
+  /**
+   * 토큰이 바뀌었다. 기록은 바로 지우지 않고, 다음 확인에서 새 토큰의 계정을 확인해 다른 계정일 때만 비운다
+   * (잘못 붙여 넣은 토큰 때문에 안 읽은 표시가 사라지지 않게).
+   */
+  tokenChanged() {
     this.accountGeneration += 1;
     this.cachedToken = null;
     this.lastTokenValue = null;
     // 앞 계정의 문제(한도 초과 등)가 새 계정의 첫 확인을 막지 않게 지운다.
     this.problem = null;
-    this.state = WatchState.createState();
-    this.saveState();
+    // 앞 토큰으로 불러온 지난 활동은 넣지 않는다.
+    this.pendingBackfill = null;
+    this.backfillFailedAt = null;
     this.emit();
     return this.refresh();
   }
 
-  removeSavedToken() {
-    this.deps.tokens.remove();
+  /** 다른 계정이다: 첫 실행처럼 다시 채운다. 앞 계정으로 하던 일(지난 활동 불러오기)의 결과도 버린다. */
+  resetAccount() {
     this.accountGeneration += 1;
-    this.cachedToken = null;
-    this.lastTokenValue = null;
-    this.problem = null;
+    this.pendingBackfill = null;
+    this.backfillFailedAt = null;
+    this.readUndo = null;
     this.state = WatchState.createState();
     this.saveState();
-    this.emit();
-    return this.refresh();
   }
 
   // MARK: 저장
 
+  /**
+   * 파일에 쓰지 못해도(Windows에서 백신·OneDrive가 파일을 잡고 있음, 디스크 가득 참) 앱은 그대로 돈다.
+   * 상태는 메모리에 있으니 다음에 저장할 때 다시 쓴다. 저장 오류로 확인 반복이 멈추거나 알림이 빠지지 않게 한다.
+   */
   saveState() {
-    if (!this.demo) this.deps.store.saveState(this.state);
+    if (this.demo) return;
+    try {
+      this.deps.store.saveState(this.state);
+    } catch (error) {
+      console.error('GitBell: could not save state', error);
+    }
   }
 
   saveSettings() {
-    if (!this.demo) this.deps.store.saveSettings(this.settings);
+    if (this.demo) return;
+    try {
+      this.deps.store.saveSettings(this.settings);
+    } catch (error) {
+      console.error('GitBell: could not save settings', error);
+    }
   }
 
   // MARK: 화면에 넘길 값

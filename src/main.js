@@ -29,6 +29,7 @@ const NOTIFICATION_LIMIT = 5;
 const LATEST_RELEASE_API = 'https://api.github.com/repos/kgyujin/gitbell/releases/latest';
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
 const isMac = process.platform === 'darwin';
+const isWindows = process.platform === 'win32';
 /** 시스템의 알림 설정 화면. Linux는 데스크톱 환경마다 달라 열지 않는다. */
 const NOTIFICATION_SETTINGS = {
   win32: 'ms-settings:notifications',
@@ -110,7 +111,7 @@ function start() {
   model = new AppModel({
     store: isDemo ? createMemoryStore() : createFileStore(dataDir),
     tokens: createTokenStore({ file: path.join(dataDir, 'token.bin'), safeStorage }),
-    createAPI: (token) => createGitHubAPI({ token, baseURL: process.env.GITBELL_API_URL || undefined, cache: responseCache }),
+    createAPI: (token) => createGitHubAPI({ token, baseURL: process.env.GITBELL_API_URL || undefined, cache: responseCache, fetch: systemFetch }),
     notifier: {
       post: postNotifications, postTest: postTestNotification, postUpdate: postUpdateNotification,
       dismiss: dismissNotifications,
@@ -333,7 +334,10 @@ function showNotification({ title, body, playsSound, url, id, onClick, summary =
     // 알림을 눌러 페이지를 열었으니 같은 PR의 다른 안 읽은 항목도 읽음이 된다.
     if (id) model.markOpened(id);
   });
-  notification.on('close', () => forgetNotification(notification));
+  // Windows는 알림이 시간이 지나 알림 센터로 넘어갈 때도 'close'를 보낸다. 그때 놓아 버리면 알림 센터에서 눌러도
+  // 반응이 없고, GitBell에서 읽어도 알림 센터에서 지우지 못한다. 그래서 Windows에서는 붙잡아 두고(최대 개수로 제한),
+  // GitBell에서 읽어 닫을 때 놓아준다.
+  if (!isWindows) notification.on('close', () => forgetNotification(notification));
   notification.show();
 }
 
@@ -345,13 +349,18 @@ function forgetNotification(notification) {
   }
 }
 
+function closeNotification(notification) {
+  notification.close();
+  forgetNotification(notification);
+}
+
 /** GitBell에서 읽은 항목의 알림을 알림 센터에서 지운다. */
 function dismissNotifications(ids, includeSummaries) {
   for (const id of ids) {
     const notification = notificationsById.get(id);
-    if (notification) notification.close();
+    if (notification) closeNotification(notification);
   }
-  if (includeSummaries) for (const notification of [...summaryNotifications]) notification.close();
+  if (includeSummaries) for (const notification of [...summaryNotifications]) closeNotification(notification);
 }
 
 /** 한 번에 새 항목이 많으면(5개 초과) 요약 알림 하나로 묶는다. */
@@ -359,7 +368,7 @@ function postNotifications(events, playsSound) {
   if (events.length > NOTIFICATION_LIMIT) {
     const repos = [...new Set(events.map((event) => repoName(event.repo)))].sort().join(', ');
     // 요약은 하나만 둔다. 새 요약을 보내기 전에 예전 요약을 닫아, 확인할 때마다 요약이 쌓이지 않게 한다.
-    for (const old of [...summaryNotifications]) old.close();
+    for (const old of [...summaryNotifications]) closeNotification(old);
     // 많이 쌓였을 때는 GitHub 알림 페이지보다 GitBell 목록이 보기 쉬워 패널을 연다.
     showNotification({ title: 'GitBell', body: `${l10n.format('%lld new activities', events.length)}\n${repos}`,
       playsSound, onClick: () => showPanel(), summary: true });
@@ -387,9 +396,18 @@ function postUpdateNotification(version, playsSound) {
   });
 }
 
+/**
+ * OS의 네트워크 설정(프록시·PAC, 회사 보안 프로그램의 인증서)을 따르는 fetch(Chromium 네트워크).
+ * Node의 fetch는 이 설정을 보지 않아, 회사 PC에서는 GitHub에 닿지 못했다.
+ * 응답 보관(ETag)은 GitBell이 직접 하므로 Chromium 캐시는 쓰지 않는다.
+ */
+function systemFetch(url, options = {}) {
+  return net.fetch(String(url), { ...options, cache: 'no-store', credentials: 'omit' });
+}
+
 /** GitHub Releases의 최신 버전('v0.6.0' → '0.6.0'). 토큰 없이 1시간에 한 번 묻는다(주소당 시간당 60회 한도 안). */
 async function fetchLatestVersion() {
-  const response = await fetch(LATEST_RELEASE_API, {
+  const response = await systemFetch(LATEST_RELEASE_API, {
     headers: { 'User-Agent': 'GitBell', Accept: 'application/vnd.github+json' },
     signal: AbortSignal.timeout(10000),
   });
