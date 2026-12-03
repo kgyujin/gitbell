@@ -1,5 +1,5 @@
 # 설치 파일 배포. Actions 탭에서 손으로 실행한다(main에서만).
-# 하는 일: package.json 버전이 GitHub Release와 npm에 아직 없는지 확인 → 세 OS에서 테스트하고 설치 파일을 만든다
+# 하는 일: package.json 버전이 GitHub Release와 npm에 아직 없는지, 릴리스 노트(docs/release-notes/v<버전>.md)가 있는지 확인 → 세 OS에서 테스트하고 설치 파일을 만든다
 #          → v<버전> 태그와 GitHub Release를 만들고 설치 파일을 올린다 → npm에 설치기(npx gitbell)를 배포한다.
 # npm은 설치 파일을 올린 뒤에 배포한다. npx gitbell은 같은 버전의 Release 파일을 받기 때문이다.
 # npm 신뢰 배포(OIDC)를 쓰므로 토큰을 저장하지 않는다. npmjs.com의 gitbell → Settings → Trusted Publisher에
@@ -34,6 +34,11 @@ jobs:
           fi
           if npm view "gitbell@$version" version >/dev/null 2>&1; then
             echo "gitbell@$version is already on npm. Bump the version first." >&2
+            exit 1
+          fi
+          # Release 페이지에 올릴 글(무엇이 바뀌었고 어떻게 업데이트하는지)은 미리 써 둔다.
+          if [ ! -s "docs/release-notes/v$version.md" ]; then
+            echo "Write docs/release-notes/v$version.md first." >&2
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -83,7 +88,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           ls -la installers
-          gh release create "v$VERSION" installers/* --target "$GITHUB_SHA" --title "GitBell $VERSION" --generate-notes
+          gh release create "v$VERSION" installers/* --target "$GITHUB_SHA" --title "GitBell $VERSION" --notes-file "docs/release-notes/v$VERSION.md"
 
   npm:
     needs: release
