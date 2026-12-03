@@ -107,13 +107,14 @@ function brandLogo() {
 
 function renderHeader() {
   // 숫자만 읽히면 무슨 수인지 몰라, 화면 읽기에는 '안 읽음 3개'로 읽힌다.
-  const unread = view.unreadCount > 0
+  // 연결 안내 화면에는 목록이 없어 안 읽은 수와 '모두 읽음'을 보이지 않는다.
+  const unread = view.unreadCount > 0 && !view.showsOnboarding
     ? `<span class="count-badge" aria-hidden="true">${view.unreadCount}</span><span class="sr-only">${esc(format('%lld unread', view.unreadCount))}</span>` : '';
   $('#header').innerHTML = `
     <span class="brand">${brandLogo()}<strong>GitBell</strong>${unread}</span>
     <span class="spacer"></span>
     ${view.showsOnboarding ? '' : iconButton('search', keys(t('Search (Ctrl+F)')), 'data-ui="toggleSearch"', { active: view.showingSearch && !view.showingReviews })}
-    ${view.unreadCount > 0 ? iconButton('checkCircle', t('Mark all as read'), actionAttrs('markRead')) : ''}
+    ${view.unreadCount > 0 && !view.showsOnboarding ? iconButton('checkCircle', t('Mark all as read'), actionAttrs('markRead')) : ''}
     ${iconButton('refresh', keys(t('Refresh (Ctrl+R)')), actionAttrs('refresh'), { spinning: view.isRefreshing })}
     ${iconButton('settings', keys(t('Settings (Ctrl+,)')), actionAttrs('setShowingSettings', true))}`;
 }
@@ -152,8 +153,8 @@ function renderFilters(showingReviews = false) {
       <div class="row">
         ${categories.map(([category, title, symbol]) => chip(title, !showingReviews && q.category === category, actionAttrs('setQuery', { category }), { symbol })).join('')}
         <span class="spacer"></span>
-        ${chip(t('My reviews'), showingReviews, actionAttrs('setShowingReviews', !showingReviews), { symbol: 'person', small: true })}
-        ${chip(t('Unread'), !showingReviews && q.unreadOnly, actionAttrs('setQuery', { unreadOnly: showingReviews || !q.unreadOnly }), { symbol: 'dot', small: true })}
+        ${chip(t('My reviews'), showingReviews, actionAttrs('setShowingReviews', !showingReviews), { symbol: 'person' })}
+        ${chip(t('Unread'), !showingReviews && q.unreadOnly, actionAttrs('setQuery', { unreadOnly: showingReviews || !q.unreadOnly }), { symbol: 'dot' })}
       </div>
       ${showingReviews ? '' : `<div class="row small">
         <button type="button" class="menu-chip${q.repo ? ' active' : ''}" id="repoMenuButton" data-ui="repoMenu" aria-haspopup="menu" aria-expanded="${openMenuName() === 'repoMenu'}" aria-label="${esc(format('Repository: %@', q.repo || view.repositoryTitle))}" title="${esc(q.repo || view.repositoryTitle)}">
@@ -214,14 +215,17 @@ function renderProblem() {
 // MARK: - 목록
 
 function renderList() {
-  if (view.sections.length === 0 && view.waiting.count === 0 && view.snoozed.length === 0) {
+  if (view.sections.length === 0 && view.waiting.count === 0) {
+    // '나중에 볼 항목'만 남아도 빈 화면 안내를 보이고, 그 아래에 나중에 볼 항목을 둔다.
+    const later = view.snoozed.length ? `<div class="list" id="list">${renderSnoozed()}</div>` : '';
+    const empty = later ? 'empty with-later' : 'empty';
     if (view.isFiltering) {
-      return `<div class="empty">${icon('filter', 'empty-icon')}<strong>${esc(t('Nothing matches these filters'))}</strong>
-        <button type="button" class="pill" ${actionAttrs('resetFilters')}>${esc(t('Reset filters'))}</button></div>`;
+      return `<div class="${empty}">${icon('filter', 'empty-icon')}<strong>${esc(t('Nothing matches these filters'))}</strong>
+        <button type="button" class="pill" ${actionAttrs('resetFilters')}>${esc(t('Reset filters'))}</button></div>${later}`;
     }
-    return `<div class="empty">${icon(view.isFirstLoad ? 'hourglass' : 'checkCircle', 'empty-icon')}
+    return `<div class="${empty}">${icon(view.isFirstLoad ? 'hourglass' : 'checkCircle', 'empty-icon')}
       <strong>${esc(t(view.isFirstLoad ? 'Loading your GitHub activity…' : 'No activity yet'))}</strong>
-      ${view.isFirstLoad ? '' : `<span class="secondary">${esc(t('New pull requests, reviews, merges and commits will show up here.'))}</span>`}</div>`;
+      ${view.isFirstLoad ? '' : `<span class="secondary">${esc(t('New pull requests, reviews, merges and commits will show up here.'))}</span>`}</div>${later}`;
   }
   return `<div class="list" id="list">${renderPinned()}${view.sections.map(renderSection).join('')}${renderSnoozed()}</div>`;
 }
@@ -630,7 +634,7 @@ function optionRow({ title, subtitle = '', detail = '', unread = 0, selected = n
   return `<button type="button" class="option" tabindex="-1" ${role} ${name} ${attrs}>
     ${selected == null ? '' : `<span class="check">${selected ? icon('check') : ''}</span>`}
     ${symbol ? icon(symbol, 'secondary') : ''}
-    <span class="option-text"><span class="${selected ? 'strong' : ''}">${esc(title)}</span>${subtitle ? `<span class="subtitle">${esc(subtitle)}</span>` : ''}</span>
+    <span class="option-text"><span>${esc(title)}</span>${subtitle ? `<span class="subtitle">${esc(subtitle)}</span>` : ''}</span>
     <span class="spacer"></span>
     ${unread > 0 ? `<span class="count-badge small">${unread}</span>` : ''}
     ${detail !== '' ? `<span class="secondary">${esc(detail)}</span>` : ''}</button>`;

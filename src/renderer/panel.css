@@ -211,6 +211,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 .chip .chip-icon { width: 12px; height: 12px; }
 /* 칩 줄이 넘치면(영어처럼 긴 언어) 종류 칩과 '내 리뷰' 칩의 아이콘을 빼서 글자를 지킨다(fitFilterChips). */
 .filters > .row { min-width: 0; }
+.filters > .row.compact { gap: 4px; }
+.filters > .row.compact .chip { padding: 0 8px; }
 .filters > .row.compact .chip-icon, .filters > .row.compact .chip-dot.person { display: none; }
 
 .menu-chip {
@@ -320,7 +322,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 }
 .row-action.row-read { color: var(--accent-text); }
 .row-action .icon { width: 15px; height: 15px; }
-.row-action:hover { background: var(--hover); }
+/* 마우스를 올린 줄과 같은 색(바탕 + hover)으로 칠해 단추가 구멍처럼 보이지 않게 하고, 단추에 올리면 한 겹 더 진하게. */
+.row-wrap:hover .row-action { background: linear-gradient(var(--hover), var(--hover)), var(--row-base, var(--bg)); }
+.row-wrap .row-action:hover { background: linear-gradient(var(--hover), var(--hover)), linear-gradient(var(--hover), var(--hover)), var(--row-base, var(--bg)); }
 .row-wrap:hover .row-actions, .row-actions:focus-within { opacity: 1; }
 .row-wrap:hover .unread-dot, .row-wrap:has(.row-actions:focus-within) .unread-dot,
 .row-wrap:hover .snooze-until, .row-wrap:has(.row-actions:focus-within) .snooze-until { visibility: hidden; }
@@ -378,9 +382,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 /* 맨 위 '나를 기다리는 일'. 목록과 구분되게 옅은 보라 바탕을 깐다. */
 .pinned { background: color-mix(in srgb, var(--purple) 7%, transparent); padding-bottom: 4px; margin-bottom: 4px; }
 .pinned .pinned-header { background: color-mix(in srgb, var(--purple) 7%, var(--bg)); color: var(--purple); }
-.pinned-toggle { display: inline-flex; align-items: center; gap: 4px; color: var(--purple); font-weight: 600; }
-.pinned .row-action { background: color-mix(in srgb, var(--purple) 7%, var(--bg)); }
-.snoozed .section-header button { display: inline-flex; align-items: center; gap: 4px; }
+.pinned-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--purple); font-weight: 600; }
+.pinned .row-action { --row-base: color-mix(in srgb, var(--purple) 7%, var(--bg)); background: var(--row-base); }
+.snoozed .section-header button { display: inline-flex; align-items: center; gap: 6px; }
 
 /* 마지막으로 본 뒤 쌓인 소식과 '여기까지 봤어요' 구분선 */
 .since-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 14px; font-size: 11px; border-top: 1px solid var(--border); }
@@ -420,7 +424,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 .compact .context { display: contents; }
 .compact .repo { order: 1; max-width: 35%; }
 .compact .title { order: 2; flex: 1; min-width: 0; font-size: 12px; display: block; white-space: nowrap; text-overflow: ellipsis; }
-.compact .time { order: 3; color: var(--secondary); font-size: 11px; }
+.compact .time { order: 3; margin-left: 6px; color: var(--secondary); font-size: 11px; }
 .compact .row-actions { bottom: 50%; transform: translateY(50%); }
 /* 한 줄이라 단추가 시간 위에 겹친다. 마우스를 올리면 시간을 감추고 단추 자리만큼 제목을 줄인다. */
 .compact .row-wrap:hover .time, .compact .row-wrap:has(.row-actions:focus-within) .time { display: none; }
@@ -439,6 +443,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
+/* 아래에 '나중에 볼 항목'이 붙으면 조금 줄인다. */
+.empty.with-later { height: 160px; }
 .empty strong { font-size: 13px; font-weight: 500; }
 .empty-icon { width: 28px; height: 28px; color: var(--secondary); stroke-width: 1.5; }
 
@@ -465,6 +471,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 }
 .update .with-icon { font-weight: 500; }
 .update:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+/* 어두운 바탕에서는 옅은 강조색이 되돌리기 띠(회색)와 구분되지 않아 조금 진하게 한다. '여기까지 봤어요' 선도 같다. */
+@media (prefers-color-scheme: dark) {
+  .update { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .update:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  .seen-divider::before, .seen-divider::after { background: color-mix(in srgb, var(--accent-text) 45%, transparent); }
+}
 
 .footer {
   display: flex;
@@ -517,13 +529,20 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
   color: var(--accent-text);
   background: color-mix(in srgb, var(--accent) 15%, transparent);
 }
+/* 명령어·검색 문법은 키(kbd)와 같은 모양으로. 연결 안내의 명령어 칸은 옆 단추와 같은 높이. */
 code {
-  font: 12px Consolas, "Cascadia Mono", monospace;
-  padding: 4px 8px;
+  font: 11px/1.4 ui-monospace, "Cascadia Mono", Menlo, monospace;
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-sm);
+  padding: 0 6px;
   border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
   background: var(--card);
+  white-space: nowrap;
   user-select: text;
 }
+.step code { height: var(--control-md); padding: 0 8px; }
 
 .problem .problem-action { margin-left: auto; flex: none; }
 .account-hint { margin: 0 0 4px 24px; }
@@ -555,10 +574,10 @@ code {
 /* 설정 */
 
 /* 위쪽 줄(.header)과 높이·글자 자리를 맞춘다. 왼쪽 7px은 '뒤로' 단추(28px) 속 화살표가 14px 여백에 오게 한다. */
-.settings-header { display: flex; align-items: center; gap: 1px; padding: 12px 12px 8px 7px; font-size: 14px; border-bottom: 1px solid var(--border); }
+.settings-header { display: flex; align-items: center; gap: 1px; padding: 12px 12px 8px 7px; font-size: 14px; }
 /* 열 너비를 minmax(0, 1fr)로 묶어야 긴 글자(숨긴 저장소 이름 등)가 설정 화면 전체를 옆으로 밀지 않고 줄임표로 잘린다. */
 .settings-scroll { max-height: 560px; overflow-y: auto; padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; border-bottom: 1px solid var(--border); }
-.settings-section h3 { font-size: 11px; font-weight: 600; color: var(--secondary); margin: 0 0 6px 4px; }
+.settings-section h3 { font-size: 11px; font-weight: 600; color: var(--secondary); margin: 0 0 6px; }
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 0 12px; }
 .divider { height: 1px; background: var(--border); margin-left: 24px; }
 .setting-line { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
@@ -604,14 +623,13 @@ code {
 .switch.on .knob { left: 19px; background: #fff; }
 
 /* 설정 탭 */
-.tabs { display: flex; gap: 4px; padding: 8px 14px 0; border-bottom: 1px solid var(--border); }
+.tabs { display: flex; gap: 4px; padding: 0 14px; border-bottom: 1px solid var(--border); }
 .tab { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-bottom: 2px solid transparent; color: var(--secondary); font-weight: 500; }
 .tab .icon { width: 12px; height: 12px; }
 .tab:hover { color: var(--text); }
-.tab.selected { color: var(--accent-text); border-bottom-color: var(--accent-text); font-weight: 600; }
+.tab.selected { color: var(--accent-text); border-bottom-color: var(--accent-text); }
 
 .segments.wide { display: grid; grid-template-columns: repeat(3, 1fr); margin-left: 24px; }
-.segments.wide .segment { height: var(--control-md); }
 .wrap { flex-wrap: wrap; gap: 6px; }
 .days { display: flex; gap: 4px; margin-bottom: 6px; }
 .day { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: var(--control-sm); border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); font-size: 11px; font-weight: 500; }
@@ -642,7 +660,7 @@ kbd, .shortcut {
 
 /* 간격 4px. 8px이면 영어에서 줄이 넘쳐 '1 / min'처럼 감겼다. */
 .segments { display: flex; gap: 4px; flex: none; }
-.segment { display: inline-flex; align-items: center; justify-content: center; height: var(--control-sm); padding: 0 6px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.segment { display: inline-flex; align-items: center; justify-content: center; height: var(--control-md); padding: 0 6px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 .segment:not(.selected):hover { background: var(--hover); }
 .segment.selected { background: var(--accent); border-color: var(--accent); color: #fff; }
