@@ -869,6 +869,7 @@ function fitSinceBar() {
   const overflows = () => bar.scrollWidth > bar.clientWidth;
   if (!overflows()) return;
   const title = bar.querySelector('.since-title');
+  title.title = title.textContent;
   title.textContent = title.dataset.short;
   const chips = [...bar.querySelectorAll('.since-chip')]
     .sort((a, b) => Number(a.querySelector('strong').textContent) - Number(b.querySelector('strong').textContent));

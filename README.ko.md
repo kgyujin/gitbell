@@ -159,13 +159,13 @@ GNOME에서는 트레이 아이콘을 보려면 [AppIndicator 확장](https://ex
 </td>
 <td width="50%" valign="top">
 
-**촘촘한 목록.** 한 번에 많이 보고 싶을 때는 항목을 한 줄씩 보여 줍니다. 그림은 알림을 잠시 끈 상태로, 맨 위에서 바로 **다시 켜기**를 누를 수 있습니다.
+**촘촘한 목록.** 한 번에 많이 보고 싶을 때는 항목을 짧은 두 줄로 보여 줍니다. 윗줄에 제목과 시간, 아랫줄에 저장소·무슨 일·누가가 나옵니다. 그림은 알림을 잠시 끈 상태로, 맨 위에서 바로 **다시 켜기**를 누를 수 있습니다.
 
 </td>
 </tr>
 <tr>
 <td><img src="docs/readme/menu-ko.png" alt="우클릭 메뉴: 브라우저에서 열기, 링크 복사, 읽음 표시, 나중에 보기…, web만 보기, web 알림 범위, web 숨기기" width="380"></td>
-<td><img src="docs/readme/compact-ko.png" alt="한 줄씩 보이는 촘촘한 목록과 알림을 쉬는 중 띠" width="380"></td>
+<td><img src="docs/readme/compact-ko.png" alt="항목마다 짧은 두 줄로 보이는 촘촘한 목록과 알림을 쉬는 중 띠" width="380"></td>
 </tr>
 </table>
 

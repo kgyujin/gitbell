@@ -416,19 +416,22 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 }
 .view-name { width: 140px; }
 
-/* 촘촘하게 보기: 한 줄에 색 점 · 저장소 · 제목 · 시간 */
-.compact .row-item { padding: 5px 8px; gap: 8px; align-items: center; }
-.compact .kind-badge { width: 8px; height: 8px; margin: 0; background: currentColor; }
-.compact .kind-badge .icon, .compact .meta, .compact .target, .compact .context > .spacer { display: none; }
-.compact .row-text { display: flex; align-items: baseline; gap: 6px; }
+/* 촘촘하게 보기: 두 줄. 윗줄은 작은 종류 아이콘 · 제목(한 줄) · 시간, 아랫줄은 저장소 · 무슨 일 · 누가.
+   한 줄에 색 점만 두면 무슨 일인지·누가인지 안 보이고 제목도 금방 잘려, 두 줄로 두되 줄 높이는 넉넉하게 보기의 절반쯤으로 줄인다. */
+.compact .row-item { padding: 6px 8px; gap: 8px; }
+.compact .kind-badge { width: 20px; height: 20px; margin-top: 0; }
+.compact .kind-badge .icon { width: 11px; height: 11px; }
+.compact .target, .compact .context > .spacer { display: none; }
+.compact .row-text { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 2px; }
 .compact .context { display: contents; }
-.compact .repo { order: 1; max-width: 35%; }
-.compact .title { order: 2; flex: 1; min-width: 0; font-size: 12px; display: block; white-space: nowrap; text-overflow: ellipsis; }
-.compact .time { order: 3; margin-left: 6px; color: var(--secondary); font-size: 11px; }
-.compact .row-actions { bottom: 50%; transform: translateY(50%); }
-/* 한 줄이라 단추가 시간 위에 겹친다. 마우스를 올리면 시간을 감추고 단추 자리만큼 제목을 줄인다. */
-.compact .row-wrap:hover .time, .compact .row-wrap:has(.row-actions:focus-within) .time { display: none; }
-.compact .row-wrap:hover .row-item, .compact .row-wrap:has(.row-actions:focus-within) .row-item { padding-right: 56px; }
+.compact .title { order: 1; flex: 1 1 0; min-width: 0; display: block; white-space: nowrap; text-overflow: ellipsis; }
+.compact .time { order: 2; color: var(--secondary); font-size: 11px; }
+/* 제목·시간 다음에서 줄을 바꾼다. */
+.compact .row-text::before { content: ''; order: 3; flex-basis: 100%; }
+.compact .repo { order: 4; font-size: 11px; color: var(--secondary); max-width: 40%; }
+.compact .meta { order: 5; flex: 1 1 0; }
+/* 줄 단추는 아랫줄 오른쪽(● 자리)에 나온다. 단추가 윗줄의 시간에 걸치므로, 마우스를 올린 동안 시간은 자리만 남기고 감춘다. */
+.compact .row-wrap:hover .time, .compact .row-wrap:has(.row-actions:focus-within) .time { visibility: hidden; }
 
 .empty {
   /* 보통은 220px, 화면이 작으면 줄어든다(아래 띠·바닥 줄이 밀려나지 않게). */

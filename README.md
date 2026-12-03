@@ -159,13 +159,13 @@ Use a set of filters often? Click **Save view**, give it a name, and it becomes 
 </td>
 <td width="50%" valign="top">
 
-**Compact view.** One line per item when you want to see more at once. Here notifications are paused, with **Resume** right at the top.
+**Compact view.** Two short lines per item when you want to see more at once: the title and time, then the repository, what happened and who. Here notifications are paused, with **Resume** right at the top.
 
 </td>
 </tr>
 <tr>
 <td><img src="docs/readme/menu-en.png" alt="Right-click menu with Open in browser, Copy link, Mark as read, Later…, Show only web, notification levels for web, and Hide web" width="380"></td>
-<td><img src="docs/readme/compact-en.png" alt="Compact list with one line per item and a Notifications paused bar" width="380"></td>
+<td><img src="docs/readme/compact-en.png" alt="Compact list with two short lines per item and a Notifications paused bar" width="380"></td>
 </tr>
 </table>
 

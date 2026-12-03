@@ -18,7 +18,9 @@ test('데모 패널: 목록·필터·검색·정렬·우클릭·설정', async (
   assert.equal(await itemsLabel(window), '10 items');
   // 맨 위 '나를 기다리는 일': 내 PR 승인 · 내게 온 리뷰 요청 · 나를 부른 멘션.
   assert.deepEqual(await window.locator('.pinned .row-item').evaluateAll((items) => items.map((item) => item.dataset.event)), ['1', '10', '11']);
-  assert.match(await window.locator('.since-bar').textContent(), /4 new since you last looked/);
+  // 영어는 한 줄에 다 안 들어가 제목이 '4 new'로 줄고, 마우스를 올리면 전체 문구가 보인다.
+  assert.match(await window.locator('.since-bar').textContent(), /^4 new\b/);
+  assert.equal(await window.locator('.since-title').getAttribute('title'), '4 new since you last looked');
   assert.equal(await window.locator('.seen-divider').count(), 1, "'여기까지 봤어요' 구분선");
   await screenshot(window, 'demo-light');
 
