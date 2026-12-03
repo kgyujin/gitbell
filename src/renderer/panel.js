@@ -21,6 +21,12 @@ let platform = 'win32';
 let menuBuilder = null;
 /** 메뉴를 연 버튼(또는 항목). 메뉴를 닫으면 초점을 여기로 돌려준다. */
 let menuOpener = null;
+/** 화면에만 있는 상태: 설정 탭, 미뤄 둔 항목 펼침, 알림 종류 펼침, 보기 이름 입력, 단축키 녹화. */
+let settingsTab = 'notifications';
+let snoozedOpen = false;
+let groupsOpen = false;
+let namingView = null;
+let recordingShortcut = false;
 
 const t = (key) => (Object.hasOwn(strings, key) ? strings[key] : key);
 const format = (key, ...args) => {
@@ -92,7 +98,7 @@ function renderHeader() {
   const unread = view.unreadCount > 0
     ? `<span class="count-badge" aria-hidden="true">${view.unreadCount}</span><span class="sr-only">${esc(format('%lld unread', view.unreadCount))}</span>` : '';
   $('#header').innerHTML = `
-    <span class="brand">${icon('bell', 'brand-icon')}<strong>GitBell</strong>${unread}</span>
+    <span class="brand">${icon('catBell', 'brand-icon')}<strong>GitBell</strong>${unread}</span>
     <span class="spacer"></span>
     ${view.showsOnboarding ? '' : iconButton('search', keys(t('Search (Ctrl+F)')), 'data-ui="toggleSearch"', { active: view.showingSearch })}
     ${view.unreadCount > 0 ? iconButton('checkCircle', t('Mark all as read'), actionAttrs('markRead')) : ''}
@@ -144,7 +150,42 @@ function renderFilters() {
         ${view.isFiltering ? `<button type="button" class="link" ${actionAttrs('resetFilters')}>${esc(t('Reset'))}</button>` : ''}
         <span class="secondary" data-test="visible-count">${esc(format('%lld items', view.visibleCount))}</span>
       </div>
+      ${renderViews()}
     </div>`;
+}
+
+/** 저장한 보기: 필터 줄 아래 탭처럼. 숫자는 그 보기의 안 읽은 수. 고른 보기는 ×로 지운다. */
+function renderViews() {
+  const views = view.savedViews.map((saved) => `<span class="view-chip">
+    <button type="button" class="chip small${saved.active ? ' selected' : ''}" aria-pressed="${saved.active}" ${actionAttrs('applyView', saved.id)}>
+      ${icon('bookmark', 'chip-icon')}${esc(saved.name)}${saved.unreadCount ? `<span class="view-count">${saved.unreadCount}</span>` : ''}</button>
+    ${saved.active ? `<button type="button" class="view-delete" title="${esc(format('Delete view %@', saved.name))}" aria-label="${esc(format('Delete view %@', saved.name))}" ${actionAttrs('deleteView', saved.id)}>${icon('x')}</button>` : ''}
+    </span>`).join('');
+  let save = '';
+  if (namingView != null) {
+    save = `<span class="view-naming"><input id="viewName" class="view-name" maxlength="40" spellcheck="false" placeholder="${esc(t('View name'))}" aria-label="${esc(t('View name'))}" value="${esc(namingView)}">
+      <button type="button" class="link" data-ui="saveViewConfirm">${esc(t('Save'))}</button></span>`;
+  } else if (view.canSaveView) {
+    save = `<button type="button" class="link with-icon small" data-ui="saveView">${icon('plus')}${esc(t('Save view'))}</button>`;
+  }
+  if (!views && !save) return '';
+  return `<div class="row small views">${views}${save}</div>`;
+}
+
+/** 알림을 쉬는 중이면 목록 위에 띠로 알린다. 잠시 끈 것이면 바로 다시 켤 수 있다. */
+function renderQuiet() {
+  if (!view.quiet) return '';
+  const resume = view.quiet.reason === 'paused'
+    ? `<button type="button" class="link" ${actionAttrs('pauseNotifications', null)}>${esc(t('Resume'))}</button>` : '';
+  return `<div class="quiet-bar">${icon('moon', 'tint-purple')}<span>${esc(view.quiet.text)}</span><span class="spacer"></span>${resume}</div>`;
+}
+
+/** 패널을 마지막으로 닫은 뒤 쌓인 안 읽은 소식을 종류별 수로. 누르면 그 종류만 거른다. */
+function renderSince() {
+  const since = view.sinceLastSeen;
+  if (!since) return '';
+  return `<div class="since-bar"><span class="since-title">${esc(format('%lld new since you last looked', since.count))}</span>
+    ${since.buckets.map((bucket) => `<button type="button" class="since-chip" ${actionAttrs('setQuery', { search: `type:${bucket.type} is:unread` })}>${esc(bucket.label)} <strong>${bucket.count}</strong></button>`).join('')}</div>`;
 }
 
 function renderProblem() {
@@ -157,7 +198,7 @@ function renderProblem() {
 // MARK: - 목록
 
 function renderList() {
-  if (view.sections.length === 0) {
+  if (view.sections.length === 0 && view.waiting.count === 0 && view.snoozed.length === 0) {
     if (view.isFiltering) {
       return `<div class="empty">${icon('filter', 'empty-icon')}<strong>${esc(t('Nothing matches these filters'))}</strong>
         <button type="button" class="pill" ${actionAttrs('resetFilters')}>${esc(t('Reset filters'))}</button></div>`;
@@ -166,7 +207,36 @@ function renderList() {
       <strong>${esc(t(view.isFirstLoad ? 'Loading your GitHub activity…' : 'No activity yet'))}</strong>
       ${view.isFirstLoad ? '' : `<span class="secondary">${esc(t('New pull requests, reviews, merges and commits will show up here.'))}</span>`}</div>`;
   }
-  return `<div class="list" id="list">${view.sections.map(renderSection).join('')}</div>`;
+  return `<div class="list" id="list">${renderPinned()}${view.sections.map(renderSection).join('')}${renderSnoozed()}</div>`;
+}
+
+/** '여기까지 봤어요' 구분선을 그릴 항목: 최신순일 때, 마지막으로 본 때보다 오래된 첫 항목(맨 위가 아니면). */
+function seenDividerId() {
+  if (!view.lastSeenAt || view.query.sort !== 'newest') return null;
+  const events = view.sections.flatMap((section) => section.events);
+  const index = events.findIndex((event) => Date.parse(event.time) <= Date.parse(view.lastSeenAt));
+  return index > 0 ? events[index].id : null;
+}
+
+/** 맨 위 '나를 기다리는 일': 리뷰 요청·멘션·내 PR 소식. 접어 둘 수 있다(접으면 아래 목록에 섞여 보인다). */
+function renderPinned() {
+  const { count, collapsed, events } = view.waiting;
+  if (count === 0) return '';
+  return `<section class="pinned" data-section="pinned"><div class="section-header pinned-header">
+    <button type="button" class="plain with-icon pinned-toggle" aria-expanded="${!collapsed}" ${actionAttrs('setOptions', { pinnedCollapsed: !collapsed })}>
+      ${icon(collapsed ? 'chevronRight' : 'chevronDown')}<span role="heading" aria-level="3">${esc(t('Waiting on you'))}</span></button>
+    <span class="section-count">${count}</span></div>
+    ${collapsed ? '' : events.map((event) => renderRow(event)).join('')}</section>`;
+}
+
+/** 맨 아래 '나중에 볼 항목'. 접혀 있다가 누르면 펼친다. */
+function renderSnoozed() {
+  if (view.snoozed.length === 0) return '';
+  return `<section class="snoozed" data-section="snoozed"><div class="section-header">
+    <button type="button" class="plain with-icon" data-ui="toggleSnoozed" aria-expanded="${snoozedOpen}">
+      ${icon(snoozedOpen ? 'chevronDown' : 'chevronRight')}${icon('alarm', 'section-icon')}<span class="secondary" role="heading" aria-level="3">${esc(t('Later'))}</span></button>
+    <span class="section-count">${view.snoozed.length}</span></div>
+    ${snoozedOpen ? view.snoozed.map((event) => renderRow(event, { snoozed: true })).join('') : ''}</section>`;
 }
 
 /** 묶음 머리줄 아이콘: 날짜는 달력, 안 읽음은 점 원, 읽음은 체크 원. 저장소는 폴더(아래에서 따로 그린다). */
@@ -182,7 +252,10 @@ function renderSection(section) {
     header = `<div class="section-header">${icon(SECTION_ICON[section.type] || 'calendar', 'section-icon')}<span class="secondary" role="heading" aria-level="3">${esc(section.title)}</span><span class="section-count">${section.count}</span>
       <span class="spacer"></span>${sectionMarkRead(section)}</div>`;
   }
-  return `<section data-section="${esc(section.id)}">${header}${section.events.map(renderRow).join('')}</section>`;
+  const divider = seenDividerId();
+  const rows = section.events.map((event) => (event.id === divider
+    ? `<div class="seen-divider" role="separator"><span>${esc(t('You looked up to here'))}</span></div>` : '') + renderRow(event)).join('');
+  return `<section data-section="${esc(section.id)}">${header}${rows}</section>`;
 }
 
 /** 저장소 묶음뿐 아니라 날짜·안 읽음 묶음도 한 번에 읽음으로 바꿀 수 있다(보이는 항목만, 되돌릴 수 있다). */
@@ -191,7 +264,7 @@ function sectionMarkRead(section) {
   return `<button type="button" class="link with-icon" ${actionAttrs('markSectionRead', section.id)}>${icon('checkCircle')}${esc(t('Mark as read'))}</button>`;
 }
 
-function renderRow(event) {
+function renderRow(event, { snoozed = false } = {}) {
   const [symbol, tint] = KIND_STYLE[event.kind] || ['bell', 'gray'];
   const avatar = event.avatar && /^https:\/\/avatars\.githubusercontent\.com\//.test(event.avatar)
     ? `<img class="avatar" alt="" src="${esc(event.avatar)}${event.avatar.includes('?') ? '&' : '?'}s=40">`
@@ -215,11 +288,16 @@ function renderRow(event) {
           <span class="time" id="${esc(timeId)}" data-time="${esc(event.time)}">${esc(relative(event.time))}</span>
         </span>
         <span class="title" dir="auto" title="${esc(event.title)}">${esc(event.title)}</span>
-        <span class="meta"><span class="kind tint-${tint}">${esc(event.kindLabel)}</span>${actor}
-          <span class="spacer"></span>${event.isUnread ? `<span class="unread-dot" role="img" aria-label="${esc(t('Unread'))}"></span>` : ''}</span>
+        <span class="meta"><span class="kind tint-${tint}">${esc(event.kindLabel)}</span>
+          ${event.mentionsMe ? `<span class="mention" title="${esc(t('Mentions you'))}">${icon('at')}</span>` : ''}${actor}
+          <span class="spacer"></span>${snoozed ? `<span class="snooze-until with-icon">${icon('alarm')}${esc(event.untilText)}</span>` : ''}
+          ${event.isUnread && !snoozed ? `<span class="unread-dot" role="img" aria-label="${esc(t('Unread'))}"></span>` : ''}</span>
       </span>
     </button>
-    ${event.isUnread ? `<button type="button" class="row-read" title="${esc(t('Mark as read'))}" aria-label="${esc(t('Mark as read'))}" ${actionAttrs('markRead', event.id)}>${icon('checkCircle')}</button>` : ''}
+    <span class="row-actions">${snoozed
+    ? `<button type="button" class="row-action" title="${esc(t('Show now'))}" aria-label="${esc(t('Show now'))}" ${actionAttrs('unsnooze', event.id)}>${icon('undo')}</button>`
+    : `<button type="button" class="row-action" title="${esc(keys(t('Later (S)')))}" aria-label="${esc(t('Later'))}" aria-haspopup="menu" data-ui="snooze:${esc(event.id)}">${icon('alarm')}</button>
+      ${event.isUnread ? `<button type="button" class="row-action row-read" title="${esc(t('Mark as read (E)'))}" aria-label="${esc(t('Mark as read'))}" ${actionAttrs('markRead', event.id)}>${icon('checkCircle')}</button>` : ''}`}</span>
     </div>`;
 }
 
@@ -319,76 +397,157 @@ function settingsSection(title, body) {
   return `<div class="settings-section"><h3>${esc(title)}</h3><div class="card">${body}</div></div>`;
 }
 
+/** 가로로 고르는 칸. options: [[값, 제목]], act(값) → [동작 이름, ...인자]. */
+function segmented(label, options, current, act, className = '') {
+  return `<span class="segments ${className}" role="radiogroup" aria-label="${esc(label)}">${options.map(([value, title]) => `<button type="button" role="radio" class="segment${current === value ? ' selected' : ''}" aria-checked="${current === value}" ${actionAttrs(...act(value))}>${esc(title)}</button>`).join('')}</span>`;
+}
+
+const DIVIDER = '<div class="divider"></div>';
+
 function renderSettings() {
   const s = view.settings;
+  const tabs = [['notifications', t('Notifications'), 'bell'], ['list', t('List'), 'rows'], ['general', t('General'), 'settings']];
+  const body = { notifications: notificationSettings, list: listSettings, general: generalSettings }[settingsTab] || notificationSettings;
+  $('#settings').innerHTML = `
+    <div class="settings-header">${iconButton('chevronLeft', t('Back'), actionAttrs('setShowingSettings', false))}<strong>${esc(t('Settings'))}</strong></div>
+    <div class="tabs" role="tablist">${tabs.map(([id, title, symbol]) => `<button type="button" role="tab" class="tab${settingsTab === id ? ' selected' : ''}" aria-selected="${settingsTab === id}" data-ui="tab:${id}">${icon(symbol)}${esc(title)}</button>`).join('')}</div>
+    <div class="settings-scroll" id="settingsScroll" role="tabpanel">${body(s)}</div>
+    <footer class="footer"><span class="secondary">GitBell ${esc(view.version)}</span>
+      ${view.availableUpdate ? `<span class="tag">${esc(format('%@ available', view.availableUpdate))}</span>` : ''}
+      <button type="button" class="link with-icon" ${actionAttrs('openLink', 'project')}>${esc(t('GitHub'))}${icon('external')}</button>
+      <span class="spacer"></span>
+      <button type="button" class="pill" ${actionAttrs('quit')}>${icon('power')}${esc(t('Quit GitBell'))}</button></footer>`;
+}
+
+function notificationSettings(s) {
   const n = s.notificationPrefs;
-  const off = !n.isEnabled;
+  const off = n.level === 'off';
+  const levelHint = { all: t('Every new activity in your repositories'), related: t('Review requests, mentions, and activity on your pull requests'),
+    off: t('No notifications. The list still updates.') }[n.level];
+  const level = `<div class="setting-block"><div class="setting-line">${icon('bell', 'row-icon secondary')}<span class="row-label"><span>${esc(t('Notify me about'))}</span><span class="subtitle">${esc(levelHint)}</span></span></div>
+    ${segmented(t('Notify me about'), [['all', t('All activity')], ['related', t('Only things about me')], ['off', t('Off')]], n.level,
+    (value) => ['setNotificationPrefs', { level: value }], 'wide')}</div>`;
+
+  const paused = view.quiet && view.quiet.reason === 'paused';
+  const pause = paused
+    ? `<div class="setting-line">${icon('moon', 'row-icon tint-purple')}<span class="row-label"><span>${esc(view.quiet.text)}</span></span>
+      <button type="button" class="pill" ${actionAttrs('pauseNotifications', null)}>${esc(t('Resume'))}</button></div>`
+    : `<div class="setting-block"><div class="setting-line">${icon('moon', 'row-icon secondary')}<span>${esc(t('Pause notifications'))}</span></div>
+      <div class="row indent wrap">${[['hour', t('For 1 hour')], ['evening', t('Until 6 PM')], ['tomorrow', t('Until tomorrow 9 AM')]]
+    .map(([choice, title]) => `<button type="button" class="pill" ${actionAttrs('pauseNotifications', choice)}>${esc(title)}</button>`).join('')}</div></div>`;
+
+  const q = n.quietHours;
+  const dayFormat = new Intl.DateTimeFormat(locale, { weekday: 'short' });
+  // 2024-01-07은 일요일이다. 월요일부터 늘어놓는다.
+  const days = [1, 2, 3, 4, 5, 6, 0].map((day) => {
+    const on = q.days.includes(day);
+    const next = on ? q.days.filter((d) => d !== day) : [...q.days, day];
+    return `<button type="button" class="day${on ? ' selected' : ''}" aria-pressed="${on}" ${actionAttrs('setNotificationPrefs', { quietHours: { ...q, days: next } })}>${esc(dayFormat.format(new Date(2024, 0, 7 + day)))}</button>`;
+  }).join('');
+  const hours = [
+    switchRow({ symbol: 'clock', title: t('Notification hours'), subtitle: t('Outside these hours, new activity is summarized in one notification when the hours start.'),
+      on: q.enabled, action: 'setNotificationPrefs', args: [{ quietHours: { ...q, enabled: !q.enabled } }] }),
+    q.enabled ? `<div class="setting-block indent">
+      <div class="days" role="group" aria-label="${esc(t('Days'))}">${days}</div>
+      <div class="row times"><input type="time" class="time-input" data-pref="quietStart" value="${esc(q.start)}" aria-label="${esc(t('From'))}">
+        <span class="secondary">–</span><input type="time" class="time-input" data-pref="quietEnd" value="${esc(q.end)}" aria-label="${esc(t('To'))}"></div>
+      ${switchRow({ title: t('Still notify me about review requests'), on: q.allowReviewRequests, action: 'setNotificationPrefs',
+    args: [{ quietHours: { ...q, allowReviewRequests: !q.allowReviewRequests } }], compact: true })}</div>` : '',
+  ].join('');
+
+  const d = n.digest;
+  const digest = switchRow({ symbol: 'calendar', title: t('Daily summary'), subtitle: t('Once a day, one notification with what is still unread'),
+    on: d.enabled, action: 'setNotificationPrefs', args: [{ digest: { ...d, enabled: !d.enabled } }] })
+    + (d.enabled ? `<div class="row indent times"><span class="secondary">${esc(t('Send at'))}</span>
+      <input type="time" class="time-input" data-pref="digestTime" value="${esc(d.time)}" aria-label="${esc(t('Send at'))}"></div>` : '');
+
+  const repoRows = s.repoLevels.map((item) => `<div class="repo-level"><span class="repo-level-name" title="${esc(item.repo)}">${esc(item.name)}</span><span class="spacer"></span>
+    ${segmented(format('Notifications for %@', item.name), [['all', t('All')], ['related', t('About me')], ['off', t('Off')]], item.level,
+    (value) => ['setRepoLevel', item.repo, value], 'small')}
+    <button type="button" class="icon-button tiny" title="${esc(t('Use my notification setting'))}" aria-label="${esc(t('Use my notification setting'))}" ${actionAttrs('setRepoLevel', item.repo, null)}>${icon('x')}</button></div>`).join('');
+  const repos = `<div class="setting-block"><div class="setting-line">${icon('folder', 'row-icon secondary')}<span class="row-label"><span>${esc(t('Repository settings'))}</span>
+    ${s.repoLevels.length ? '' : `<span class="subtitle">${esc(t('Right-click an item to choose notifications for its repository.'))}</span>`}</span>
+    <span class="secondary">${s.repoLevels.length}</span></div>${repoRows}</div>`;
+
+  const groups = `<div class="setting-block${off ? ' disabled-look' : ''}"><button type="button" class="plain-row" data-ui="toggleGroups" aria-expanded="${groupsOpen}">
+    ${icon('filter', 'row-icon secondary')}<span class="row-label"><span>${esc(t('Types of activity'))}</span><span class="subtitle">${esc(format('%lld of %lld on', s.groups.filter((g) => g.enabled).length, s.groups.length))}</span></span>
+    ${icon(groupsOpen ? 'chevronDown' : 'chevronRight', 'secondary')}</button>
+    ${groupsOpen ? s.groups.map((group) => {
+    const [symbol, tint] = GROUP_STYLE[group.id];
+    return switchRow({ symbol, tint, title: group.label, subtitle: group.detail, on: group.enabled, action: 'setGroup', args: [group.id, !group.enabled], compact: true, disabled: off });
+  }).join('') : ''}</div>`;
+
+  const system = `<div class="setting-block small">
+    <div class="setting-line">${icon('checkCircle', 'row-icon tint-green')}<span class="secondary">${esc(t('Banner style follows your system settings'))}</span></div>
+    <div class="row indent">${platform === 'linux' ? '' : `<button type="button" class="link with-icon" ${actionAttrs('openNotificationSettings')}>${esc(t('Open system settings'))}${icon('external')}</button>`}
+      <span class="spacer"></span>
+      <button type="button" class="pill" ${actionAttrs('sendTestNotification')}>${icon('send')}${esc(t('Send test'))}</button></div></div>`;
+
+  const sound = switchRow({ symbol: 'speaker', title: t('Play sound'), on: n.playsSound, action: 'setNotificationPrefs', args: [{ playsSound: !n.playsSound }], disabled: off });
+  return settingsSection(t('What to notify'), [level, DIVIDER, repos, DIVIDER, groups].join(''))
+    + settingsSection(t('When to notify'), [pause, DIVIDER, hours, DIVIDER, digest].join(''))
+    + settingsSection(t('How to notify'), [sound, DIVIDER, system].join(''));
+}
+
+function listSettings(s) {
+  const hidden = s.hiddenRepositories.map((repo) => `<div class="hidden-repo"><span>${esc(repo)}</span><span class="spacer"></span>
+        <button type="button" class="link" ${actionAttrs('showRepository', repo)}>${esc(t('Show'))}</button></div>`).join('');
+  // 다른 설정 줄(switchRow)과 같은 모양: 아이콘 · 제목과 10px 설명 · 오른쪽 값(두 줄 가운데에 맞춘다).
+  const hiddenHint = s.hiddenRepositories.length ? ''
+    : `<span class="subtitle">${esc(t('Right-click an item to hide its repository.'))}</span>`;
+  const density = `<div class="setting-line">${icon('rows', 'row-icon secondary')}<span class="row-label"><span>${esc(t('Density'))}</span></span>
+    ${segmented(t('Density'), [['comfortable', t('Comfortable')], ['compact', t('Compact')]], s.density, (value) => ['setOptions', { density: value }])}</div>`;
+  const list = [
+    density,
+    DIVIDER,
+    switchRow({ symbol: 'person', title: t('Include my own activity'), on: s.includeOwnActivity, action: 'setIncludeOwnActivity', args: [!s.includeOwnActivity] }),
+    DIVIDER,
+    switchRow({ symbol: 'cpu', title: t('Hide bot activity'), subtitle: t('Accounts ending in [bot], like CI or review bots'), on: s.hidesBots, action: 'setDisplay', args: [{ hidesBots: !s.hidesBots }] }),
+    DIVIDER,
+    `<div class="setting-block"><div class="setting-line">${icon('eyeOff', 'row-icon secondary')}<span class="row-label"><span>${esc(t('Hidden repositories'))}</span>${hiddenHint}</span>
+      <span class="secondary">${s.hiddenRepositories.length}</span></div>${hidden}</div>`,
+  ];
+  const searchHelp = `<div class="setting-block small help">
+    <p class="caption">${esc(t('Search filters'))}</p>
+    <div class="help-grid"><code>repo:web</code><span>${esc(t('Repository name contains'))}</span>
+      <code>author:mina</code><span>${esc(t('Done by'))}</span>
+      <code>type:review</code><span>${esc(t('pr, merge, review, request, comment, commit'))}</span>
+      <code>is:unread</code><span>${esc(t('unread, read, mine, mention, bot'))}</span>
+      <code>-is:bot</code><span>${esc(t('Put - in front to exclude'))}</span></div></div>`;
+  return settingsSection(t('List'), list.join('')) + settingsSection(t('Search'), searchHelp);
+}
+
+function generalSettings(s) {
   const account = `
     <div class="setting-line">${icon(view.account.isConnected ? 'checkCircle' : 'x', `row-icon ${view.account.isConnected ? 'tint-green' : 'tint-red'}`)}
       <span>${esc(view.account.text)}</span><span class="spacer"></span>
       ${view.account.canRemove ? `<button type="button" class="link" ${actionAttrs('removeSavedToken')}>${esc(t('Remove saved token'))}</button>` : ''}</div>
     ${view.account.hint ? `<p class="secondary small account-hint">${esc(view.account.hint)}</p>` : ''}
     ${view.account.needsToken ? '<div data-slot="token"></div>' : ''}`;
-
-  const pref = (symbol, title, key, subtitle = '', disabled = off) => switchRow({
-    symbol, title, subtitle, on: n[key], action: 'setNotificationPrefs', args: [{ [key]: !n[key] }], disabled,
-  });
-  const notifications = [
-    pref('bell', t('Notify me'), 'isEnabled', '', false),
-    '<div class="divider"></div>',
-    pref('speaker', t('Play sound'), 'playsSound'),
-    '<div class="divider"></div>',
-    pref('userCheck', t('Notify only for my pull requests'), 'onlyMyPullRequests',
-      t("Reviews, comments, merges and pushes on PRs you opened. The list isn't affected.")),
-  ];
-  notifications.push(`<div class="divider"></div><div class="${off ? 'disabled-look' : ''}"><p class="caption">${esc(t('Notify about'))}</p>
-    ${s.groups.map((group) => {
-      const [symbol, tint] = GROUP_STYLE[group.id];
-      return switchRow({ symbol, tint, title: group.label, subtitle: group.detail, on: group.enabled, action: 'setGroup', args: [group.id, !group.enabled], compact: true, disabled: off });
-    }).join('')}</div>`);
-  notifications.push(`<div class="divider"></div><div class="setting-block small">
-    <div class="setting-line">${icon('checkCircle', 'row-icon tint-green')}<span class="secondary">${esc(t('Banner style follows your system settings'))}</span></div>
-    <div class="row indent">${platform === 'linux' ? '' : `<button type="button" class="link with-icon" ${actionAttrs('openNotificationSettings')}>${esc(t('Open system settings'))}${icon('external')}</button>`}
-      <span class="spacer"></span>
-      <button type="button" class="pill" ${actionAttrs('sendTestNotification')}>${icon('send')}${esc(t('Send test'))}</button></div></div>`);
-
-  const hidden = s.hiddenRepositories.map((repo) => `<div class="hidden-repo"><span>${esc(repo)}</span><span class="spacer"></span>
-        <button type="button" class="link" ${actionAttrs('showRepository', repo)}>${esc(t('Show'))}</button></div>`).join('');
-  // 다른 설정 줄(switchRow)과 같은 모양: 아이콘 · 제목과 10px 설명 · 오른쪽 값(두 줄 가운데에 맞춘다).
-  const hiddenHint = s.hiddenRepositories.length ? ''
-    : `<span class="subtitle">${esc(t('Right-click an item to hide its repository.'))}</span>`;
-  const list = [
-    switchRow({ symbol: 'person', title: t('Include my own activity'), on: s.includeOwnActivity, action: 'setIncludeOwnActivity', args: [!s.includeOwnActivity] }),
-    '<div class="divider"></div>',
-    switchRow({ symbol: 'cpu', title: t('Hide bot activity'), subtitle: t('Accounts ending in [bot], like CI or review bots'), on: s.hidesBots, action: 'setDisplay', args: [{ hidesBots: !s.hidesBots }] }),
-    '<div class="divider"></div>',
-    switchRow({ symbol: 'hash', title: t('Show unread count on the tray icon'), on: s.showsCountInTray, action: 'setShowsCountInTray', args: [!s.showsCountInTray] }),
-    '<div class="divider"></div>',
-    `<div class="setting-block"><div class="setting-line">${icon('eyeOff', 'row-icon secondary')}<span class="row-label"><span>${esc(t('Hidden repositories'))}</span>${hiddenHint}</span>
-      <span class="secondary">${s.hiddenRepositories.length}</span></div>${hidden}</div>`,
-  ];
-
+  const tray = switchRow({ symbol: 'hash', title: t('Show unread count on the tray icon'), on: s.showsCountInTray, action: 'setShowsCountInTray', args: [!s.showsCountInTray] })
+    + (s.showsCountInTray ? `<div class="row indent tray-count"><span class="secondary">${esc(t('Count'))}</span><span class="spacer"></span>
+      ${segmented(t('Count'), [['all', t('All unread')], ['needsMe', t('Waiting on you')]], s.badgeCount, (value) => ['setOptions', { badgeCount: value }])}</div>` : '');
+  const shortcut = `<div class="setting-block"><div class="setting-line">${icon('keyboard', 'row-icon secondary')}<span class="row-label"><span>${esc(t('Open GitBell from anywhere'))}</span>
+    <span class="subtitle">${esc(recordingShortcut ? t('Press the new shortcut. Esc cancels.') : t('Opens and closes the panel from any app'))}</span></span>
+    <kbd class="shortcut${recordingShortcut ? ' recording' : ''}">${esc(recordingShortcut ? '…' : shortcutText(s.globalShortcut))}</kbd></div>
+    <div class="row indent"><span class="spacer"></span>
+      ${s.globalShortcut ? `<button type="button" class="link" ${actionAttrs('setOptions', { globalShortcut: '' })}>${esc(t('Turn off'))}</button>` : ''}
+      <button type="button" class="pill" data-ui="recordShortcut">${esc(t('Change'))}</button></div>
+    ${s.shortcutFailed && s.globalShortcut ? `<p class="error indent">${esc(t('Another app is using this shortcut. Choose a different one.'))}</p>` : ''}</div>`;
+  const keysHelp = `<div class="setting-block small help"><p class="caption">${esc(t('In the list'))}</p>
+    <div class="help-grid"><kbd>J</kbd><span>${esc(t('Next'))} · <kbd>K</kbd> ${esc(t('Previous'))}</span>
+      <kbd>Enter</kbd><span>${esc(t('Open'))}</span><kbd>E</kbd><span>${esc(t('Mark as read'))}</span>
+      <kbd>S</kbd><span>${esc(t('Later'))}</span><kbd>/</kbd><span>${esc(t('Search'))}</span></div></div>`;
   const general = [
     `<div class="setting-line">${icon('refresh', 'row-icon secondary')}<span class="nowrap">${esc(t('Check every'))}</span><span class="spacer"></span>
-      <span class="segments" role="radiogroup" aria-label="${esc(t('Check every'))}">
-      ${s.refreshChoices.map((minutes) => `<button type="button" role="radio" class="segment${s.refreshMinutes === minutes ? ' selected' : ''}" aria-checked="${s.refreshMinutes === minutes}" ${actionAttrs('setRefreshMinutes', minutes)}>${esc(format('%lld min', minutes))}</button>`).join('')}</span></div>`,
-    '<div class="divider"></div>',
+      ${segmented(t('Check every'), s.refreshChoices.map((minutes) => [minutes, format('%lld min', minutes)]), s.refreshMinutes, (value) => ['setRefreshMinutes', value])}</div>`,
+    DIVIDER,
     switchRow({ symbol: 'power', title: t('Open at login'), on: s.launchAtLogin, action: 'setLaunchAtLogin', args: [!s.launchAtLogin] }),
+    DIVIDER,
+    tray,
   ];
-
-  $('#settings').innerHTML = `
-    <div class="settings-header">${iconButton('chevronLeft', t('Back'), actionAttrs('setShowingSettings', false))}<strong>${esc(t('Settings'))}</strong></div>
-    <div class="settings-scroll" id="settingsScroll">
-      ${settingsSection(t('Account'), account)}
-      ${settingsSection(t('Notifications'), notifications.join(''))}
-      ${settingsSection(t('List'), list.join(''))}
-      ${settingsSection(t('General'), general.join(''))}
-    </div>
-    <footer class="footer"><span class="secondary">GitBell ${esc(view.version)}</span>
-      ${view.availableUpdate ? `<span class="tag">${esc(format('%@ available', view.availableUpdate))}</span>` : ''}
-      <button type="button" class="link with-icon" ${actionAttrs('openLink', 'project')}>${esc(t('GitHub'))}${icon('external')}</button>
-      <span class="spacer"></span>
-      <button type="button" class="pill" ${actionAttrs('quit')}>${icon('power')}${esc(t('Quit GitBell'))}</button></footer>`;
+  return settingsSection(t('Account'), account) + settingsSection(t('General'), general.join(''))
+    + settingsSection(t('Keyboard'), shortcut + DIVIDER + keysHelp);
 }
 
 // MARK: - 활동 차트
@@ -632,21 +791,43 @@ const menus = {
     .map(([sort, symbol, title]) => optionRow({ title: t(title), symbol, selected: view.query.sort === sort, attrs: actionAttrs('setQuery', { sort }) }))
     .join(''),
   eventMenu: (id) => {
-    const event = view.sections.flatMap((section) => section.events).find((e) => e.id === id);
+    const event = findEventView(id);
     if (!event) return null;
+    const snoozed = view.snoozed.some((item) => item.id === id);
+    const current = (view.settings.repoLevels.find((item) => item.repo === event.repo) || {}).level || null;
+    const levels = [[null, t('Use my notification setting')], ['all', t('All activity')], ['related', t('Only things about me')], ['off', t('Off')]];
     return [
       optionRow({ title: t('Open in browser'), symbol: 'external', attrs: actionAttrs('open', id) }),
       optionRow({ title: t('Copy link'), symbol: 'link', attrs: actionAttrs('copyLink', id) }),
       '<div class="menu-divider"></div>',
       event.isUnread ? optionRow({ title: t('Mark as read'), symbol: 'checkCircle', attrs: actionAttrs('markRead', id) })
         : optionRow({ title: t('Mark as unread'), symbol: 'circleDot', attrs: actionAttrs('markUnread', id) }),
+      snoozed ? optionRow({ title: t('Show now'), symbol: 'undo', attrs: actionAttrs('unsnooze', id) })
+        : optionRow({ title: t('Later…'), symbol: 'alarm', attrs: `data-ui="snooze:${esc(id)}"` }),
       optionRow({ title: format('Show only %@', event.repoName), symbol: 'folder', attrs: actionAttrs('setQuery', { repo: event.repo }) }),
+      '<div class="menu-divider"></div>',
+      `<p class="menu-caption">${esc(format('Notifications for %@', event.repoName))}</p>`,
+      ...levels.map(([level, title]) => optionRow({ title, selected: current === level, attrs: actionAttrs('setRepoLevel', event.repo, level) })),
       '<div class="menu-divider"></div>',
       optionRow({ title: format('Hide %@', event.repoName), symbol: 'eyeOff', attrs: actionAttrs('hideRepository', event.repo) }),
     ].join('');
   },
+  /** 나중에 보기: 1시간 뒤 · 오늘 오후 6시 · 내일 오전 9시 · 새 활동이 생기면(PR·이슈만). */
+  snoozeMenu: (id) => {
+    const event = findEventView(id);
+    if (!event) return null;
+    const choices = [['hour', t('In 1 hour')], ['evening', t('This evening (6 PM)')], ['tomorrow', t('Tomorrow morning (9 AM)')]];
+    if (event.threadable) choices.push(['activity', t('When there is new activity')]);
+    return `<p class="menu-caption">${esc(t('Remind me'))}</p>`
+      + choices.map(([choice, title]) => optionRow({ title, symbol: choice === 'activity' ? 'comment' : 'alarm', attrs: actionAttrs('snooze', id, choice) })).join('');
+  },
   repoContextMenu: (repo) => optionRow({ title: t('Hide this repository'), symbol: 'eyeOff', attrs: actionAttrs('hideRepository', repo) }),
 };
+
+/** 목록 어디에 있든(맨 위 칸·묶음·나중에) 항목 하나의 화면 자료. */
+function findEventView(id) {
+  return [...view.waiting.events, ...view.sections.flatMap((section) => section.events), ...view.snoozed].find((e) => e.id === id) || null;
+}
 
 function openMenuName() {
   const menu = $('#menu');
@@ -666,7 +847,7 @@ function openMenu(name, arg, anchor, opener = null) {
   const labelledBy = { repoMenu: 'repoMenuButton', sortMenu: 'sortMenuButton' }[name];
   if (labelledBy) menu.setAttribute('aria-labelledby', labelledBy);
   else menu.removeAttribute('aria-labelledby');
-  const width = name === 'repoMenu' ? 280 : name === 'sortMenu' ? 200 : 240;
+  const width = name === 'repoMenu' ? 280 : name === 'sortMenu' ? 200 : name === 'snoozeMenu' ? 220 : 250;
   menu.style.width = `${width}px`;
   const maxLeft = document.documentElement.clientWidth - width - 8;
   const left = Math.max(8, Math.min(anchor.x, maxLeft));
@@ -678,7 +859,9 @@ function openMenu(name, arg, anchor, opener = null) {
   menu.style.top = `${Math.max(8, below + height > room ? room - height : below)}px`;
   if (opener && opener.hasAttribute('aria-haspopup')) opener.setAttribute('aria-expanded', 'true');
   // 키보드로도 바로 고를 수 있게 골라진 항목(없으면 첫 항목)에 초점을 둔다.
-  const first = menu.querySelector('.option[aria-checked="true"]') || menu.querySelector('.option');
+  // 우클릭 메뉴는 맨 위 항목에(저장소 알림 범위의 골라진 항목이 아니라).
+  const chosen = name === 'repoMenu' || name === 'sortMenu' ? menu.querySelector('.option[aria-checked="true"]') : null;
+  const first = chosen || menu.querySelector('.option');
   if (first) first.focus();
 }
 
@@ -738,9 +921,9 @@ function focusKey() {
     key.selector = `#${CSS.escape(element.id)}`;
   } else if (element.dataset.ui) {
     key.selector = `[data-ui="${CSS.escape(element.dataset.ui)}"]`;
-  } else if (element.classList.contains('row-read') || element.dataset.event) {
+  } else if (element.classList.contains('row-action') || element.dataset.event) {
     // 줄의 '읽음 표시' 단추는 누르면 사라지므로 그 줄로 초점을 옮긴다.
-    const row = element.dataset.event ? element : element.parentElement.querySelector('[data-event]');
+    const row = element.dataset.event ? element : element.closest('.row-wrap').querySelector('[data-event]');
     if (row) key.selector = `[data-event="${CSS.escape(row.dataset.event)}"]`;
   } else if (element.dataset.action) {
     key.action = element.dataset.action;
@@ -846,6 +1029,7 @@ function render() {
   const settingsTop = settingsScroll ? settingsScroll.scrollTop : 0;
 
   const showingChart = view.showingChart && !view.showingSettings && view.chart != null;
+  document.body.classList.toggle('compact', view.settings.density === 'compact');
   $('#main').hidden = view.showingSettings || showingChart;
   $('#settings').hidden = !view.showingSettings;
   $('#chart').hidden = !showingChart;
@@ -859,7 +1043,7 @@ function render() {
     renderSearch();
     $('#body').innerHTML = view.showsOnboarding
       ? renderProblem() + renderOnboarding()
-      : renderFilters() + renderProblem() + renderList() + renderUndo() + renderUpdate() + renderFooter();
+      : renderFilters() + renderProblem() + renderQuiet() + renderSince() + renderList() + renderUndo() + renderUpdate() + renderFooter();
     restoreListAnchor(anchor);
     fitFilterChips();
   }
@@ -962,11 +1146,34 @@ function activate(target, event) {
       const rect = target.getBoundingClientRect();
       openMenu(ui, null, { x: rect.left, y: rect.bottom + 4 }, target);
     }
+    if (ui.startsWith('snooze:')) openSnoozeMenu(ui.slice(7), target);
+    if (ui.startsWith('tab:')) { settingsTab = ui.slice(4); render(); }
+    if (ui === 'toggleSnoozed') { snoozedOpen = !snoozedOpen; render(); }
+    if (ui === 'toggleGroups') { groupsOpen = !groupsOpen; render(); }
+    if (ui === 'saveView') { namingView = ''; render(); $('#viewName')?.focus(); }
+    if (ui === 'saveViewConfirm') saveNamedView();
+    if (ui === 'recordShortcut') { recordingShortcut = true; render(); }
     return;
   }
   const args = JSON.parse(target.dataset.args || '[]');
   if (insideMenu) closeMenu({ returnFocus: true });
   bridge.action(target.dataset.action, ...args);
+}
+
+/** '나중에' 메뉴를 그 항목(또는 단추) 아래에 연다. 우클릭 메뉴 안에서 고르면 그 자리에 바꿔 연다. */
+function openSnoozeMenu(id, target) {
+  const fromMenu = target.closest('#menu');
+  const anchorElement = fromMenu ? $('#menu') : target;
+  const rect = anchorElement.getBoundingClientRect();
+  const row = document.querySelector(`[data-event="${CSS.escape(id)}"]`);
+  openMenu('snoozeMenu', id, fromMenu ? { x: rect.left, y: rect.top } : { x: rect.right - 220, y: rect.bottom + 2 }, fromMenu ? row : target);
+}
+
+function saveNamedView() {
+  const name = ($('#viewName')?.value || namingView || '').trim();
+  namingView = null;
+  if (name) bridge.action('saveView', name);
+  else render();
 }
 
 /** 항목(또는 저장소 메뉴의 저장소)의 우클릭 메뉴를 연다. point가 없으면 그 항목 바로 아래에 연다. */
@@ -997,6 +1204,16 @@ document.addEventListener('keydown', () => document.documentElement.classList.re
 
 document.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
+  if (recordingShortcut) {
+    event.preventDefault();
+    recordShortcut(event);
+    return;
+  }
+  if (event.target.id === 'viewName') {
+    if (event.key === 'Enter') { event.preventDefault(); saveNamedView(); }
+    if (event.key === 'Escape') { event.preventDefault(); namingView = null; render(); }
+    return;
+  }
   // Shift+F10·메뉴 키: 초점이 있는 항목의 우클릭 메뉴(키보드만 쓰는 사람용). 이미 열린 메뉴 안에서는 무시한다.
   if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
     if (!event.target.closest('#menu') && openContextMenu(event.target)) event.preventDefault();
@@ -1019,6 +1236,7 @@ document.addEventListener('keydown', (event) => {
     // Tab으로 메뉴 밖으로 나가면 메뉴를 닫는다(열린 채 초점만 빠져나가지 않게).
     if (event.key === 'Tab') closeMenu({ returnFocus: true });
   }
+  if (listShortcut(event, key)) return;
   if (event.key === 'Escape') {
     if (!$('#menu').hidden) closeMenu({ returnFocus: true });
     else if (view.showingSearch) toggleSearch(false);
@@ -1026,6 +1244,95 @@ document.addEventListener('keydown', (event) => {
     else if (view.showingChart) bridge.action('setShowingChart', false);
     else bridge.action('hidePanel');
   }
+});
+
+/**
+ * 목록 단축키: J/K·↑/↓ 옮기기, E 읽음, S 나중에, / 검색. 글을 쓰는 중이나 메뉴·설정·차트를 볼 때는 쓰지 않는다.
+ * ↑/↓는 목록 항목에 초점이 있을 때만 쓴다(칩·메뉴의 화살표를 빼앗지 않게).
+ * @returns {boolean} 처리했는지
+ */
+function listShortcut(event, key) {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input, textarea') || !$('#menu').hidden) return false;
+  if (view.showingSettings || view.showingChart || view.showsOnboarding) return false;
+  const rows = [...document.querySelectorAll('.list .row-item')];
+  const current = event.target.closest('.row-wrap')?.querySelector('.row-item') || null;
+  const onRow = rows.includes(current);
+  let step = 0;
+  if (key === 'j' || (event.key === 'ArrowDown' && onRow)) step = 1;
+  if (key === 'k' || (event.key === 'ArrowUp' && onRow)) step = -1;
+  if (step) {
+    event.preventDefault();
+    if (rows.length === 0) return true;
+    const index = rows.indexOf(current);
+    const next = rows[index < 0 ? (step > 0 ? 0 : rows.length - 1) : Math.min(Math.max(index + step, 0), rows.length - 1)];
+    next.focus();
+    next.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+  if (key === '/') {
+    event.preventDefault();
+    toggleSearch(true);
+    return true;
+  }
+  if (!onRow) return false;
+  const id = current.dataset.event;
+  if (key === 'e') {
+    event.preventDefault();
+    const item = findEventView(id);
+    if (item) bridge.action(item.isUnread ? 'markRead' : 'markUnread', id);
+    return true;
+  }
+  if (key === 's' && !view.snoozed.some((item) => item.id === id)) {
+    event.preventDefault();
+    openSnoozeMenu(id, current);
+    return true;
+  }
+  return false;
+}
+
+/** 전역 단축키 녹화: 수식 키(Ctrl·⌘·Alt·Shift) 하나 이상 + 글자·숫자·F키. Esc는 취소. */
+function recordShortcut(event) {
+  if (event.key === 'Escape') {
+    recordingShortcut = false;
+    return render();
+  }
+  const code = event.code || '';
+  let main = null;
+  if (/^Key[A-Z]$/.test(code)) main = code.slice(3);
+  else if (/^Digit\d$/.test(code)) main = code.slice(5);
+  else if (/^F([1-9]|1[0-2])$/.test(code)) main = code;
+  const modifiers = [];
+  if (event.ctrlKey || event.metaKey) modifiers.push('CommandOrControl');
+  if (event.altKey) modifiers.push('Alt');
+  if (event.shiftKey) modifiers.push('Shift');
+  if (!main || modifiers.length === 0) return;
+  recordingShortcut = false;
+  bridge.action('setOptions', { globalShortcut: [...modifiers, main].join('+') });
+}
+
+/** 'CommandOrControl+Shift+G' → macOS '⌘⇧G', 그 밖 'Ctrl+Shift+G'. */
+function shortcutText(accelerator) {
+  if (!accelerator) return t('Off');
+  const parts = accelerator.split('+');
+  if (platform === 'darwin') {
+    const mac = { CommandOrControl: '⌘', Alt: '⌥', Shift: '⇧' };
+    return parts.map((part) => mac[part] || part).join('');
+  }
+  return parts.map((part) => (part === 'CommandOrControl' ? 'Ctrl' : part)).join('+');
+}
+
+// 설정의 시각 칸(알림 받을 시간·하루 요약)은 다 고른 뒤(change) 저장한다.
+document.addEventListener('change', (event) => {
+  const input = event.target.closest('[data-pref]');
+  if (!input || !/^\d{2}:\d{2}$/.test(input.value)) return;
+  const n = view.settings.notificationPrefs;
+  if (input.dataset.pref === 'quietStart') bridge.action('setNotificationPrefs', { quietHours: { ...n.quietHours, start: input.value } });
+  if (input.dataset.pref === 'quietEnd') bridge.action('setNotificationPrefs', { quietHours: { ...n.quietHours, end: input.value } });
+  if (input.dataset.pref === 'digestTime') bridge.action('setNotificationPrefs', { digest: { ...n.digest, time: input.value } });
+});
+
+document.addEventListener('input', (event) => {
+  if (event.target.id === 'viewName') namingView = event.target.value;
 });
 
 // 글자마다(한글은 조합 중에도) 목록 전체를 다시 그리면 입력이 버벅여서, 치기를 잠깐 멈췄을 때 한 번만 보낸다.

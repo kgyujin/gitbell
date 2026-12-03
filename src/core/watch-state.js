@@ -53,9 +53,15 @@ const DEFAULT_CONFIG = Object.freeze({
  * dailyStartedAt: GitBell이 날짜별 합계를 직접 세기 시작한 때. 그 전 날짜는 GitHub에서 불러와 채운다(backfill.js).
  * backfill: 지난 날짜를 불러온 기록 {doneAt}. 없으면 아직 불러오지 않았다.
  */
+/**
+ * reviewRequests: 저장소별로 지금 내 리뷰를 기다리는 PR(Attention.mergeReviewRequests).
+ * snoozed: '나중에' 미룬 항목 { id: {until} }. until: 다시 보일 시각(ISO, null이면 같은 PR·이슈에 새 활동이 생길 때까지).
+ * lastSeenAt: 패널을 마지막으로 닫은 시각('마지막으로 본 뒤' 요약). digestAt: 하루 요약 알림을 마지막으로 보낸 시각.
+ * missedWhileQuiet: 알림을 쉬는 동안 알리지 않은 항목 id(다시 시작할 때 요약 알림 하나로 알린다).
+ */
 function createState() {
   return { version: CURRENT_VERSION, me: '', lastChecked: null, seen: {}, history: [], checkedRepos: [], retrySince: {}, lastRead: {}, threads: {}, daily: {},
-    dailyStartedAt: null, backfill: null };
+    dailyStartedAt: null, backfill: null, reviewRequests: {}, snoozed: {}, lastSeenAt: null, digestAt: null, missedWhileQuiet: [] };
 }
 
 /**
@@ -76,6 +82,15 @@ function migrated(state, now = new Date().toISOString()) {
     // 이미 쓰던 상태인데 언제부터 셌는지 모르면 지금부터 센 것으로 본다(그 전 날짜는 GitHub에서 불러온다).
     if (!valid(merged.dailyStartedAt)) merged.dailyStartedAt = merged.lastChecked ? now : null;
     if (!merged.backfill || !valid(merged.backfill.doneAt)) merged.backfill = null;
+    const object = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
+    merged.reviewRequests = Object.fromEntries(Object.entries(object(merged.reviewRequests))
+      .map(([repo, list]) => [repo, Array.isArray(list) ? list.filter((r) => r && Number.isInteger(r.number) && valid(r.updatedAt)) : []])
+      .filter(([, list]) => list.length));
+    merged.snoozed = Object.fromEntries(Object.entries(object(merged.snoozed))
+      .filter(([, snooze]) => snooze && typeof snooze === 'object' && (snooze.until == null || valid(snooze.until))));
+    if (!valid(merged.lastSeenAt)) merged.lastSeenAt = null;
+    if (!valid(merged.digestAt)) merged.digestAt = null;
+    merged.missedWhileQuiet = Array.isArray(merged.missedWhileQuiet) ? merged.missedWhileQuiet.filter((id) => typeof id === 'string') : [];
     return merged;
   }
   const fresh = createState();
@@ -119,7 +134,8 @@ function apply(state, events, { now, includeOwn, config = DEFAULT_CONFIG }) {
     // includeOwn이어도 내 활동은 읽음으로 넣고 알리지 않는다(내가 한 일을 나에게 알릴 까닭이 없다).
     const event = { ...original, isUnread: !isFirstRun && !own };
     state.history.push(event);
-    Stats.addToDaily(state.daily || (state.daily = {}), event);
+    // 리뷰 요청은 누가 한 활동이 아니라 기다리는 상태라 활동 통계에 세지 않는다.
+    if (event.kind !== 'reviewRequested') Stats.addToDaily(state.daily || (state.daily = {}), event);
     if (event.isUnread) toNotify.push(event);
   }
   Stats.pruneDaily(state.daily || (state.daily = {}), now);
@@ -161,8 +177,13 @@ function trim(state, limit) {
   let excess = state.history.length - limit;
   if (excess <= 0) return;
   const keep = state.history.map(() => true);
+  // 아직 기다리는 리뷰 요청은 읽었어도 남긴다('나를 기다리는 일'에서 빠지지 않게).
+  // 미뤄 둔 항목도 남긴다(다시 알릴 항목이 사라지지 않게).
+  const pending = (event) => (event.kind === 'reviewRequested'
+    && (state.reviewRequests && state.reviewRequests[event.repo] || []).some((request) => request.number === event.number))
+    || Boolean(state.snoozed && state.snoozed[event.id]);
   for (let index = state.history.length - 1; index >= 0 && excess > 0; index -= 1) {
-    if (!state.history[index].isUnread) { keep[index] = false; excess -= 1; }
+    if (!state.history[index].isUnread && !pending(state.history[index])) { keep[index] = false; excess -= 1; }
   }
   for (let index = state.history.length - 1; index >= 0 && excess > 0; index -= 1) {
     if (keep[index]) { keep[index] = false; excess -= 1; }

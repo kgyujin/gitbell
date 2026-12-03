@@ -34,11 +34,12 @@ test("모두 읽음: '봇 활동 숨기기'를 켜도 숨긴 봇 댓글까지 �
 });
 
 test("묶음 '읽음 표시': 숨긴 봇 댓글이 남아 있어도 보이는 것을 다 읽었으면 GitHub 알림을 읽음으로 바꾼다", async () => {
-  const { gh, model } = await withUnread([[5, 'amy'], [5, 'ci[bot]']], { display: { hidesBots: true } });
+  // 남의 PR(#6)에서 시험한다. 내 PR의 댓글은 맨 위 '나를 기다리는 일'에 따로 보인다.
+  const { gh, model } = await withUnread([[6, 'bob'], [6, 'ci[bot]']], { display: { hidesBots: true } });
   const section = model.viewModel().sections[0];
   model.markSectionRead(section.id);
   await afterUndo(model);
-  assert.deepEqual(gh.patches, ['9005']);
+  assert.deepEqual(gh.patches, ['9006']);
   assert.deepEqual(unread(model), [], 'GitHub에서 읽은 스레드의 숨긴 봇 댓글도 읽음으로 맞춘다');
 });
 

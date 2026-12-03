@@ -13,21 +13,25 @@ test('데모 패널: 목록·필터·검색·정렬·우클릭·설정', async (
   t.after(() => app.close());
 
   await window.waitForSelector('.row-item');
-  assert.equal(await rows(window).count(), 9);
-  assert.equal(await window.locator('.header .count-badge').textContent(), '3', '안 읽은 수');
-  assert.equal(await itemsLabel(window), '9 items');
+  assert.equal(await rows(window).count(), 10);
+  assert.equal(await window.locator('.header .count-badge').textContent(), '5', '안 읽은 수');
+  assert.equal(await itemsLabel(window), '10 items');
+  // 맨 위 '나를 기다리는 일': 내 PR 승인 · 내게 온 리뷰 요청 · 나를 부른 멘션.
+  assert.deepEqual(await window.locator('.pinned .row-item').evaluateAll((items) => items.map((item) => item.dataset.event)), ['1', '10', '11']);
+  assert.match(await window.locator('.since-bar').textContent(), /4 new since you last looked/);
+  assert.equal(await window.locator('.seen-divider').count(), 1, "'여기까지 봤어요' 구분선");
   await screenshot(window, 'demo-light');
 
   // 종류 필터
   await window.getByRole('button', { name: 'PRs', exact: true }).click();
-  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 3);
-  assert.equal(await itemsLabel(window), '3 items');
+  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 2);
+  assert.equal(await itemsLabel(window), '2 items');
   await window.getByRole('button', { name: 'Reset', exact: true }).click();
-  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 9);
+  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 10);
 
   // 안 읽음만 · 내 PR
   await window.getByRole('button', { name: 'Unread', exact: true }).click();
-  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 3);
+  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 5);
   await window.getByRole('button', { name: 'Unread', exact: true }).click();
   await window.getByRole('button', { name: 'Mine', exact: true }).click();
   await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 2);
@@ -42,41 +46,83 @@ test('데모 패널: 목록·필터·검색·정렬·우클릭·설정', async (
   assert.equal(await search.inputValue(), 'contrast');
   assert.equal(await window.evaluate(() => document.activeElement.id), 'searchInput', '입력 중에 초점을 잃지 않는다');
   await window.keyboard.press('Escape');
-  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 9);
+  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 10);
   assert.equal(await search.isVisible(), false);
+
+  // 조건어로 거르고, 그 상태를 보기로 저장해 탭처럼 다시 켠다.
+  await window.keyboard.press('ControlOrMeta+f');
+  await search.pressSequentially('repo:api -type:merge', { delay: 10 });
+  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 3);
+  await window.locator('[data-ui="saveView"]').click();
+  await window.locator('#viewName').fill('API');
+  await window.keyboard.press('Enter');
+  await window.waitForSelector('.view-chip');
+  assert.match(await window.locator('.view-chip').textContent(), /API\s*2/, '보기의 안 읽은 수');
+  await window.locator('.view-chip .chip').click();
+  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 10);
+  await window.locator('.view-chip .chip').click();
+  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 3);
+  assert.equal(await search.inputValue(), 'repo:api -type:merge');
+  await window.locator('.view-delete').click();
+  await window.waitForFunction(() => !document.querySelector('.view-chip'));
+  await window.getByRole('button', { name: 'Reset', exact: true }).click();
+  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 10);
 
   // 정렬: 저장소별
   await window.locator('[data-ui="sortMenu"]').click();
   await window.locator('#menu').getByRole('menuitemradio', { name: 'By repository' }).click();
   await window.waitForSelector('[data-section="repository:acme/web"]');
-  assert.deepEqual(await window.locator('.section-header .plain').allTextContents(), ['web', 'api', 'design-system']);
+  assert.deepEqual(await window.locator('[data-section^="repository:"] .section-header .plain').allTextContents(), ['api', 'web', 'design-system']);
   await screenshot(window, 'demo-by-repository');
 
   // 저장소 하나 읽음 표시
   await window.locator('[data-section="repository:acme/web"] .section-header').getByRole('button', { name: 'Mark as read' }).click();
-  await window.waitForFunction(() => document.querySelector('.header .count-badge').textContent === '1');
+  await window.waitForFunction(() => document.querySelector('.header .count-badge').textContent === '4');
 
   // 우클릭 메뉴로 저장소 숨기기 → 설정의 숨긴 저장소에서 다시 보이기
   await window.locator('.row-item', { hasText: 'Button contrast' }).click({ button: 'right' });
   await window.locator('#menu').getByRole('menuitem', { name: 'Hide design-system' }).click();
   await window.waitForFunction(() => !document.querySelector('[data-section="repository:acme/design-system"]'));
-  assert.equal(await rows(window).count(), 6);
+  assert.equal(await rows(window).count(), 7);
 
   await window.keyboard.press('ControlOrMeta+,');
   await window.waitForSelector('#settings:not([hidden])');
   await screenshot(window, 'demo-settings');
+  await window.getByRole('tab', { name: 'List' }).click();
   assert.ok(await window.locator('.hidden-repo', { hasText: 'acme/design-system' }).isVisible());
   await window.locator('.hidden-repo').getByRole('button', { name: 'Show' }).click();
   await window.waitForFunction(() => !document.querySelector('.hidden-repo'));
 
-  // 알림 스위치를 끄면 종류별 스위치는 누를 수 없다.
-  await window.getByRole('switch', { name: /Notify me/ }).click();
-  await window.waitForFunction(() => document.querySelector('[role="switch"][aria-checked="false"]'));
+  // 알림을 끄면 종류별 스위치는 누를 수 없다.
+  await window.getByRole('tab', { name: 'Notifications' }).click();
+  await window.getByRole('radio', { name: 'Off', exact: true }).click();
+  await window.waitForSelector('.segment.selected[aria-checked="true"]');
+  await window.locator('[data-ui="toggleGroups"]').click();
   assert.equal(await window.getByRole('switch', { name: /New pull requests/ }).isDisabled(), true);
+  // 알림을 잠시 끄면 목록 위에 띠가 보이고, 띠에서 다시 켠다.
+  await window.getByRole('radio', { name: 'All activity' }).click();
+  await window.getByRole('button', { name: 'For 1 hour' }).click();
 
   await window.getByRole('button', { name: 'Back' }).click();
   await window.waitForSelector('#main:not([hidden])');
-  assert.equal(await rows(window).count(), 9);
+  assert.equal(await rows(window).count(), 10);
+  assert.match(await window.locator('.quiet-bar').textContent(), /Notifications paused until/);
+  await window.locator('.quiet-bar').getByRole('button', { name: 'Resume' }).click();
+  await window.waitForFunction(() => !document.querySelector('.quiet-bar'));
+
+  // 키보드: J로 옮기고, S로 '나중에'를 고르면 목록에서 빠져 맨 아래 '나중에'에 들어간다.
+  await window.locator('.row-item').first().focus();
+  await window.keyboard.press('j');
+  assert.equal(await window.evaluate(() => document.activeElement.dataset.event), '10');
+  await window.keyboard.press('s');
+  await window.locator('#menu').getByRole('menuitem', { name: 'In 1 hour' }).click();
+  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 9);
+  assert.equal(await window.locator('[data-section="snoozed"] .section-count').textContent(), '2');
+  await window.locator('[data-ui="toggleSnoozed"]').click();
+  await window.locator('[data-section="snoozed"] .row-wrap').first().hover();
+  await window.locator('[data-section="snoozed"]').getByRole('button', { name: 'Show now' }).first().click();
+  await window.waitForFunction(() => document.querySelector('[data-section="snoozed"] .section-count')?.textContent === '1');
+  assert.equal(await window.locator('.pinned .row-item[data-event="10"]').count(), 1, '다시 보면 맨 위 칸으로 돌아온다');
 
   assert.deepEqual(errors, []);
 });
@@ -114,13 +160,16 @@ test('데모 패널: 한국어와 어두운 테마', async (t) => {
   await window.emulateMedia({ colorScheme: 'dark' });
   await window.waitForSelector('.row-item');
   await window.waitForFunction(() => matchMedia('(prefers-color-scheme: dark)').matches, null, { timeout: 5000 });
-  assert.equal(await itemsLabel(window), '9개');
+  assert.equal(await itemsLabel(window), '10개');
+  assert.ok(await window.getByText('나를 기다리는 일').isVisible());
   assert.ok(await window.getByRole('button', { name: '전체', exact: true }).isVisible());
   assert.ok(await window.getByText('승인', { exact: true }).isVisible());
   assert.ok(await window.getByText('커밋 3개 push').isVisible());
   await screenshot(window, 'demo-ko-dark');
   await window.keyboard.press('ControlOrMeta+,');
   await window.waitForSelector('#settings:not([hidden])');
+  assert.ok(await window.getByText('알림 받을 범위').isVisible());
+  await window.getByRole('tab', { name: '일반' }).click();
   assert.ok(await window.getByText('트레이 아이콘에 안 읽은 수 표시').isVisible());
   await screenshot(window, 'demo-ko-settings');
   assert.deepEqual(errors, []);
@@ -174,7 +223,7 @@ test('데모 패널: 고르기 메뉴를 키보드로 쓴다', async (t) => {
   // 칩을 Enter로 눌러 목록을 다시 그려도 초점이 그 칩에 남는다(이어서 Tab·Enter를 쓸 수 있게).
   await window.getByRole('button', { name: 'Unread', exact: true }).focus();
   await window.keyboard.press('Enter');
-  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 3);
+  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 5);
   assert.equal(await window.evaluate(() => [document.activeElement.textContent.trim(), document.activeElement.getAttribute('aria-pressed')].join()),
     'Unread,true');
   assert.deepEqual(errors, []);
@@ -189,35 +238,36 @@ test('데모 패널: 열지 않고 읽음 표시·묶음 읽음·되돌리기', 
   // 안 읽은 줄에 마우스를 올리면 '읽음 표시' 단추가 나오고, 누르면 페이지를 열지 않고 읽음이 된다.
   const firstWrap = window.locator('.row-wrap').first();
   const readButton = firstWrap.locator('.row-read');
-  assert.equal(await readButton.evaluate((el) => getComputedStyle(el).opacity), '0', '평소에는 숨긴다');
+  const actions = firstWrap.locator('.row-actions');
+  assert.equal(await actions.evaluate((el) => getComputedStyle(el).opacity), '0', '평소에는 숨긴다');
   await firstWrap.hover();
-  assert.equal(await readButton.evaluate((el) => getComputedStyle(el).opacity), '1');
+  assert.equal(await actions.evaluate((el) => getComputedStyle(el).opacity), '1');
   await readButton.click();
-  await window.waitForFunction(() => document.querySelector('.header .count-badge').textContent === '2');
+  await window.waitForFunction(() => document.querySelector('.header .count-badge').textContent === '4');
   assert.equal(await window.locator('.undo-bar').count(), 0, '한 항목은 되돌리기를 띄우지 않는다');
   await screenshot(window, 'demo-row-read');
 
   // 날짜 묶음(오늘)에도 '읽음 표시'가 있고, 누르면 되돌리기가 잠시 보인다.
-  const todayHeader = window.locator('section').first().locator('.section-header');
+  const todayHeader = window.locator('section[data-section^="day:"]').first().locator('.section-header');
   assert.equal(await todayHeader.locator('.secondary').textContent(), 'Today');
   await todayHeader.getByRole('button', { name: 'Mark as read' }).click();
   await window.waitForSelector('.undo-bar');
-  assert.equal(await window.locator('.header .count-badge').count(), 0, '안 읽은 것이 없다');
+  assert.equal(await window.locator('.header .count-badge').textContent(), '2', "맨 위 '나를 기다리는 일'은 오늘 묶음에 들지 않는다");
   assert.match(await window.locator('.undo-bar').textContent(), /Marked 2 items as read/);
   await screenshot(window, 'demo-undo');
 
   // Ctrl+Z로 되돌린다.
   await window.locator('.row-item').first().focus();
   await window.keyboard.press('ControlOrMeta+z');
-  await window.waitForFunction(() => document.querySelector('.header .count-badge')?.textContent === '2');
+  await window.waitForFunction(() => document.querySelector('.header .count-badge')?.textContent === '4');
   assert.equal(await window.locator('.undo-bar').count(), 0);
 
   // 단추로도 되돌린다.
   await window.getByRole('button', { name: 'Mark all as read' }).click();
   await window.waitForSelector('.undo-bar');
   await window.locator('.undo-bar').getByRole('button', { name: 'Undo' }).click();
-  await window.waitForFunction(() => document.querySelector('.header .count-badge')?.textContent === '2');
-  assert.equal(await badge(), '2');
+  await window.waitForFunction(() => document.querySelector('.header .count-badge')?.textContent === '4');
+  assert.equal(await badge(), '4');
   assert.deepEqual(errors, []);
 });
 
@@ -225,13 +275,13 @@ test("데모 패널: '모두 읽음'은 필터를 켜 두어도 모두 읽음으
   const { app, window, errors } = await launch({ args: ['--demo'] });
   t.after(() => app.close());
   await window.waitForSelector('.row-item');
-  assert.equal(await window.locator('.header .count-badge').textContent(), '3');
+  assert.equal(await window.locator('.header .count-badge').textContent(), '5');
   // 커밋 칩: 화면에는 안 읽은 커밋 1개만 보이지만 '모두 읽음'은 전부 읽음으로 바꾼다.
   await window.getByRole('button', { name: 'Commits', exact: true }).click();
   await window.getByRole('button', { name: 'Mark all as read' }).click();
   await window.waitForFunction(() => !document.querySelector('.header .count-badge'));
   assert.equal(await window.getByRole('button', { name: 'Mark all as read' }).count(), 0, '안 읽은 것이 없으면 단추를 숨긴다');
-  assert.match(await window.locator('.undo-bar').textContent(), /Marked 3 items as read/);
+  assert.match(await window.locator('.undo-bar').textContent(), /Marked 5 items as read/);
   assert.deepEqual(errors, []);
 });
 
@@ -254,7 +304,7 @@ test('데모 패널: 새 항목이 쌓여도 보던 자리를 지키고, 다시 
   assert.equal(await scrollTop(), 0);
   await pushNewEvent(1);
   assert.equal(await scrollTop(), 0);
-  assert.equal(await window.locator('.row-item').first().getAttribute('data-event'), 'new-1');
+  assert.equal(await window.locator('section[data-section^="day:"] .row-item').first().getAttribute('data-event'), 'new-1');
 
   // 내려서 보던 중이면 보던 항목이 같은 자리에 머문다(새 항목에 밀려 내려가지 않는다).
   await window.evaluate(() => { document.querySelector('#list').scrollTop = 150; });
@@ -347,9 +397,10 @@ test('데모 패널: 키보드 초점은 동작 뒤에도 사라지지 않는다
   assert.match(await focused(), /^Search/);
 
   // 묶음 '읽음 표시'를 키보드로 누르면 단추가 사라져도 그 묶음의 첫 줄로 간다.
-  await window.locator('.section-header').first().getByRole('button', { name: 'Mark as read' }).focus();
+  const today = window.locator('section[data-section^="day:"]').first();
+  await today.locator('.section-header').getByRole('button', { name: 'Mark as read' }).focus();
   await window.keyboard.press('Enter'); await settle();
-  assert.equal(await focused(), await window.locator('.row-item').first().getAttribute('data-event'));
+  assert.equal(await focused(), await today.locator('.row-item').first().getAttribute('data-event'));
 
   // '되돌리기'를 누르면 띠가 사라져도 초점은 목록에 남는다.
   await window.locator('.undo-bar button').focus();

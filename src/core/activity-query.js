@@ -5,6 +5,7 @@
 'use strict';
 
 const { categoryOf, repoName, time } = require('./models');
+const { isBot } = require('./event-builder');
 
 const SortMode = Object.freeze({ newest: 'newest', byRepository: 'byRepository', unreadFirst: 'unreadFirst' });
 
@@ -37,19 +38,56 @@ function searchText(event, kindLabels = {}) {
     .toLowerCase();
 }
 
+/** 'type:' 조건어가 가리키는 종류. */
+const TYPES = Object.freeze({
+  pr: ['prOpened', 'prMerged', 'prClosed'],
+  merge: ['prMerged'],
+  review: ['reviewRequested', 'reviewApproved', 'reviewChangesRequested', 'reviewCommented'],
+  request: ['reviewRequested'],
+  comment: ['comment'],
+  commit: ['push', 'forcePush', 'branchCreated'],
+  push: ['push', 'forcePush', 'branchCreated'],
+});
+
+/** 'is:' 조건어. */
+const STATES = Object.freeze({
+  unread: (event) => event.isUnread,
+  read: (event) => !event.isUnread,
+  mine: (event, query) => isOnMyPullRequest(event, query.me || ''),
+  bot: (event) => isBot(event.actor),
+  mention: (event) => event.mentionsMe === true,
+});
+
+/**
+ * 검색어를 낱말로 나눈다. 'repo:web', 'author:mina', 'type:review', 'is:unread' 같은 조건어를 알아보고,
+ * 앞에 '-'를 붙이면 반대로 거른다(-is:bot). 나머지 낱말은 본문·저장소·사람 등에서 찾는다.
+ * @returns {{test: (event: object, query: object) => boolean, negate: boolean}[]}
+ */
+function parseSearch(text) {
+  return text.toLowerCase().split(/\s+/).filter(Boolean).map((word) => {
+    const negate = word.length > 1 && word.startsWith('-');
+    const term = negate ? word.slice(1) : word;
+    const [, key, value] = term.match(/^(repo|author|type|is):(.+)$/) || [];
+    let test;
+    if (key === 'repo') test = (event) => event.repo.toLowerCase().includes(value);
+    else if (key === 'author') test = (event) => (event.actor || '').toLowerCase().includes(value.replace(/^@/, ''));
+    else if (key === 'type' && TYPES[value]) test = (event) => TYPES[value].includes(event.kind);
+    else if (key === 'is' && STATES[value]) test = STATES[value];
+    // 모르는 조건어는 그냥 낱말로 찾는다.
+    else test = (event, query) => searchText(event, query.kindLabels).includes(term);
+    return { test, negate };
+  });
+}
+
 function filter(query, events) {
-  const terms = trimmedSearch(query).toLowerCase().split(' ').filter(Boolean);
+  const terms = parseSearch(trimmedSearch(query));
   return events.filter((event) => {
     if (query.category != null && categoryOf(event.kind) !== query.category) return false;
     if (query.repo != null && event.repo !== query.repo) return false;
     if (query.unreadOnly && !event.isUnread) return false;
     if (query.mineOnly && !isOnMyPullRequest(event, query.me || '')) return false;
-    if (terms.length) {
-      // 낱말마다 어딘가에 들어 있으면 된다. "web merge"처럼 저장소와 내용을 섞어 찾을 수 있다.
-      const haystack = searchText(event, query.kindLabels);
-      if (!terms.every((term) => haystack.includes(term))) return false;
-    }
-    return true;
+    // 낱말마다 맞아야 한다. "web merge"처럼 저장소와 내용을 섞어 찾을 수 있다.
+    return terms.every(({ test, negate }) => test(event, query) !== negate);
   });
 }
 
@@ -99,6 +137,22 @@ function group(items, keyOf) {
   return result;
 }
 
+/** 요약(마지막으로 본 뒤·하루 요약·쉬는 동안 놓친 소식)에 쓰는 묶음. type은 누르면 거를 'type:' 조건어다. */
+const SUMMARY_BUCKETS = Object.freeze([
+  ['request', ['reviewRequested']],
+  ['review', ['reviewApproved', 'reviewChangesRequested', 'reviewCommented']],
+  ['comment', ['comment']],
+  ['merge', ['prMerged']],
+  ['pr', ['prOpened', 'prClosed']],
+  ['commit', ['push', 'forcePush', 'branchCreated']],
+]);
+
+/** 종류별 수. 없는 묶음은 뺀다. @returns {{type: string, count: number}[]} */
+function summarize(events) {
+  return SUMMARY_BUCKETS.map(([type, kinds]) => ({ type, count: events.filter((event) => kinds.includes(event.kind)).length }))
+    .filter((bucket) => bucket.count > 0);
+}
+
 /** 저장소 고르기 메뉴에 보일 항목. 기록에 나온 저장소만, 최근 활동 순. */
 function repositorySummaries(events) {
   const byRepo = new Map();
@@ -114,6 +168,8 @@ function repositorySummaries(events) {
 
 module.exports = {
   SortMode,
+  TYPES,
+  STATES,
   createQuery,
   isFiltering,
   isOnMyPullRequest,
@@ -121,4 +177,5 @@ module.exports = {
   sections,
   sectionID,
   repositorySummaries,
+  summarize,
 };

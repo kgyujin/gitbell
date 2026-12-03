@@ -29,8 +29,6 @@
 /* 0.4.0: 내 PR, 단축키 */
 "Mine" = "내 PR";
 "Show only others' activity on pull requests you opened. Notifications aren't affected." = "목록에서 내가 올린 PR에 다른 사람이 한 활동만 봅니다. 알림에는 영향이 없습니다.";
-"Notify only for my pull requests" = "내 PR 소식만 알림";
-"Reviews, comments, merges and pushes on PRs you opened. The list isn't affected." = "내가 올린 PR의 리뷰, 댓글, 머지, push만 알립니다. 목록에는 영향이 없습니다.";
 "Search (⌘F)" = "검색 (⌘F)";
 "Refresh (⌘R)" = "새로고침 (⌘R)";
 "Settings (⌘,)" = "설정 (⌘,)";
@@ -47,9 +45,7 @@
 
 /* 설정: 알림 */
 "Notifications" = "알림";
-"Notify me" = "알림 받기";
 "Play sound" = "소리 내기";
-"Notify about" = "알림 받을 활동";
 "New pull requests" = "새 PR";
 "When someone opens a pull request" = "누군가 PR을 올렸을 때";
 "Merged or closed" = "머지·닫힘";
@@ -219,3 +215,92 @@
 "No activity on this day" = "이날은 활동이 없습니다";
 "GitBell counts the activity it checks, by day. Days before that were loaded once from GitHub (past commits count default-branch commits)." = "GitBell이 확인한 활동을 날짜별로 셉니다. 그 전 날짜는 GitHub에서 한 번 불러왔습니다(지난 커밋은 기본 브랜치 커밋 수로 셉니다).";
 "Loading past activity from GitHub…" = "GitHub에서 지난 활동을 불러오는 중…";
+
+/* 나를 기다리는 일 · 요약 · 나중에 보기 */
+"Waiting on you" = "나를 기다리는 일";
+"Review requested" = "리뷰 요청";
+"Review requests" = "리뷰 요청";
+"Merges" = "머지";
+"Pull requests" = "PR";
+"Mentions you" = "나를 언급함";
+"%lld new since you last looked" = "마지막으로 본 뒤 새 소식 %lld개";
+"You looked up to here" = "여기까지 봤어요";
+"Later" = "나중에";
+"Later (S)" = "나중에 (S)";
+"Later…" = "나중에 보기…";
+"Mark as read (E)" = "읽음 표시 (E)";
+"Show now" = "지금 다시 보기";
+"Remind me" = "다시 알려 줄 때";
+"In 1 hour" = "1시간 뒤";
+"This evening (6 PM)" = "오늘 저녁 (오후 6시)";
+"Tomorrow morning (9 AM)" = "내일 아침 (오전 9시)";
+"When there is new activity" = "새 활동이 생기면";
+"Tomorrow" = "내일";
+"%lld updates while notifications were off" = "알림을 쉬는 동안 온 소식 %lld개";
+"%lld update while notifications were off" = "알림을 쉬는 동안 온 소식 %lld개";
+"%lld unread updates" = "안 읽은 소식 %lld개";
+"%lld unread update" = "안 읽은 소식 %lld개";
+
+/* 저장한 보기 */
+"Save view" = "보기 저장";
+"View name" = "보기 이름";
+"Delete view %@" = "%@ 보기 지우기";
+
+/* 알림 범위 · 방해 금지 */
+"Notify me about" = "알림 받을 범위";
+"All activity" = "모든 활동";
+"Only things about me" = "나와 관련된 것만";
+"About me" = "나와 관련";
+"Every new activity in your repositories" = "내 저장소의 새 활동을 모두 알립니다";
+"Review requests, mentions, and activity on your pull requests" = "리뷰 요청, 나를 부른 멘션, 내 PR 소식만 알립니다";
+"No notifications. The list still updates." = "알리지 않습니다. 목록은 계속 갱신됩니다.";
+"Notifications for %@" = "%@ 알림";
+"Use my notification setting" = "알림 설정 따르기";
+"Repository settings" = "저장소별 설정";
+"Right-click an item to choose notifications for its repository." = "항목을 우클릭하면 그 저장소의 알림을 따로 정할 수 있습니다.";
+"Types of activity" = "알릴 활동 종류";
+"%lld of %lld on" = "%lld개 중 %lld개 켬";
+"What to notify" = "무엇을 알릴까요";
+"When to notify" = "언제 알릴까요";
+"How to notify" = "어떻게 알릴까요";
+"Pause notifications" = "알림 잠시 끄기";
+"Resume notifications" = "알림 다시 켜기";
+"Resume" = "다시 켜기";
+"For 1 hour" = "1시간 동안";
+"Until 6 PM" = "오후 6시까지";
+"Until tomorrow 9 AM" = "내일 오전 9시까지";
+"Notifications paused until %@" = "%@까지 알림을 쉬는 중";
+"Outside notification hours. New activity is still listed." = "알림 받을 시간이 아닙니다. 새 활동은 목록에 계속 쌓입니다.";
+"Notification hours" = "알림 받을 시간";
+"Outside these hours, new activity is summarized in one notification when the hours start." = "이 시간 밖에 온 소식은 시간이 시작될 때 요약 알림 하나로 알립니다.";
+"Days" = "요일";
+"From" = "시작";
+"To" = "끝";
+"Still notify me about review requests" = "리뷰 요청은 그래도 바로 알림";
+"Daily summary" = "하루 요약 알림";
+"Once a day, one notification with what is still unread" = "하루 한 번, 아직 안 읽은 소식을 알림 하나로 요약합니다";
+"Send at" = "보낼 시각";
+
+/* 목록 · 검색 · 키보드 */
+"Density" = "목록 밀도";
+"Comfortable" = "넉넉하게";
+"Compact" = "촘촘하게";
+"Search filters" = "검색 조건어";
+"Repository name contains" = "저장소 이름에 들어 있는 글자";
+"Done by" = "한 사람";
+"pr, merge, review, request, comment, commit" = "pr, merge, review, request, comment, commit";
+"unread, read, mine, mention, bot" = "unread, read, mine, mention, bot";
+"Put - in front to exclude" = "앞에 -를 붙이면 뺍니다";
+"Count" = "셀 것";
+"All unread" = "모든 안 읽음";
+"Keyboard" = "키보드";
+"Open GitBell from anywhere" = "어디서나 GitBell 열기";
+"Opens and closes the panel from any app" = "어느 앱에서든 패널을 열고 닫습니다";
+"Press the new shortcut. Esc cancels." = "새 단축키를 누르세요. Esc를 누르면 취소합니다.";
+"Turn off" = "끄기";
+"Change" = "바꾸기";
+"Another app is using this shortcut. Choose a different one." = "다른 앱이 이 단축키를 쓰고 있습니다. 다른 조합을 고르세요.";
+"In the list" = "목록에서";
+"Next" = "다음";
+"Previous" = "이전";
+"Open" = "열기";

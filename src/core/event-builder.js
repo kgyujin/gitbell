@@ -17,6 +17,16 @@ function isBot(login) {
   return login.endsWith('[bot]');
 }
 
+/**
+ * 본문이 login을 @로 불렀는지. '@login'의 앞뒤가 이름에 쓰는 글자(영문·숫자·-)가 아니어야 한다
+ * ('@login2', 'me@login.com', 'org/@login'은 아니다). GitHub 로그인은 대소문자를 가리지 않는다.
+ */
+function mentions(body, login) {
+  if (!body || !login) return false;
+  const name = login.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^\\w@/-])@${name}(?![\\w-])`, 'i').test(body);
+}
+
 function numberFromURL(url) {
   if (!url) return null;
   const tail = url.split('/').filter(Boolean).pop();
@@ -28,8 +38,9 @@ function numberFromURL(url) {
  *          issueComments?: object[], activity?: object[]}} raw
  * @param {string} repo  'owner/name'
  * @param {string} since ISO 시각
+ * @param {string} [me]  내 로그인. 댓글·리뷰가 나를 불렀는지(mentionsMe) 가린다.
  */
-function build(raw, repo, since) {
+function build(raw, repo, since, me = '') {
   const pulls = raw.pulls || [];
   const reviewsByPR = raw.reviewsByPR || {};
   const reviewComments = raw.reviewComments || [];
@@ -100,7 +111,7 @@ function build(raw, repo, since) {
       events.push(makeEvent({
         id: id(`review:${review.id}`), repo, kind, time: review.submitted_at,
         actor: (review.user && review.user.login) || '', actorAvatarURL: (review.user && review.user.avatar_url) || null,
-        number, title: body, url: review.html_url || repoPath(`pull/${number}`),
+        number, title: body, url: review.html_url || repoPath(`pull/${number}`), mentionsMe: mentions(review.body, me),
       }));
     }
   }
@@ -112,7 +123,7 @@ function build(raw, repo, since) {
       id: id(`rc:${comment.id}`), repo, kind: EventKind.comment, time: comment.created_at,
       actor: (comment.user && comment.user.login) || '', actorAvatarURL: (comment.user && comment.user.avatar_url) || null,
       number: numberFromURL(comment.pull_request_url), title: firstLine(comment.body),
-      url: comment.html_url || repoURL,
+      url: comment.html_url || repoURL, mentionsMe: mentions(comment.body, me),
     }));
   }
 
@@ -123,7 +134,7 @@ function build(raw, repo, since) {
       id: id(`ic:${comment.id}`), repo, kind: EventKind.comment, time: comment.created_at,
       actor: (comment.user && comment.user.login) || '', actorAvatarURL: (comment.user && comment.user.avatar_url) || null,
       number: numberFromURL(comment.issue_url), title: firstLine(comment.body),
-      url: comment.html_url || repoURL, isIssue,
+      url: comment.html_url || repoURL, isIssue, mentionsMe: mentions(comment.body, me),
     }));
   }
 
@@ -160,4 +171,4 @@ function build(raw, repo, since) {
   return events.sort((a, b) => time(a.time) - time(b.time));
 }
 
-module.exports = { build, isBot, numberFromURL, ZERO_SHA };
+module.exports = { build, isBot, mentions, numberFromURL, ZERO_SHA };

@@ -1,9 +1,11 @@
-// 트레이 아이콘을 canvas로 그린다. 종 · 안 읽은 수 배지(또는 점) · 연결 문제면 사선.
+// 트레이 아이콘을 canvas로 그린다. 고양이 귀 달린 종(안 읽은 것이 있으면 속을 채운다) · 안 읽은 수 배지(또는 점) · 연결 문제면 사선.
 // 16px(100%)와 32px(200%) 두 크기를 그려 주 프로세스에 넘긴다.
 'use strict';
 
 const BELL = 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9';
 const CLAPPER = 'M10.3 21a1.94 1.94 0 0 0 3.4 0';
+/** 앱 아이콘과 같은 고양이 귀. 종 위로 나오도록 그림 칸을 위로 2만큼 늘려(0 -2 24 25) 그린다. */
+const EARS = 'M7.4 4.4L7.2 0.8L10.3 2.3zM16.6 4.4L16.8 0.8L13.7 2.3z';
 const BADGE_COLOR = '#e5484d';
 
 /**
@@ -14,16 +16,27 @@ function drawTrayIcon(canvas, size, { unread, showsCount, hasProblem, dark, temp
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
-  const unit = size / 24;
+  // 귀가 들어갈 자리(위 2)까지 25칸에 맞춘다.
+  const unit = size / 25;
   ctx.clearRect(0, 0, size, size);
 
   ctx.save();
   ctx.scale(unit, unit);
-  ctx.strokeStyle = template ? '#000000' : (dark ? '#ffffff' : '#1f1f1f');
-  ctx.lineWidth = 2.2;
+  ctx.translate(0.5, 2);
+  const color = template ? '#000000' : (dark ? '#ffffff' : '#1f1f1f');
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.stroke(new Path2D(BELL));
+  ctx.lineWidth = 1;
+  const ears = new Path2D(EARS);
+  ctx.fill(ears);
+  ctx.stroke(ears);
+  ctx.lineWidth = 2.2;
+  const bell = new Path2D(`${BELL}z`);
+  // 안 읽은 것이 있으면 종 속을 채운다(수를 끈 사람도 한눈에 안다).
+  if (unread > 0 && !hasProblem) ctx.fill(bell);
+  ctx.stroke(bell);
   ctx.stroke(new Path2D(CLAPPER));
   if (hasProblem) {
     // 사선 둘레를 지운 뒤 사선을 그어 종과 겹쳐도 잘 보이게 한다.

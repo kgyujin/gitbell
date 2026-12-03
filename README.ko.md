@@ -4,7 +4,7 @@
 
 # GitBell
 
-_GitHub 활동을 Mac 메뉴 막대나 Windows·Linux 트레이에서 바로 봅니다._
+_GitHub 활동을 Mac 메뉴 막대나 Windows·Linux 트레이에서 바로 보고, 나를 기다리는 일은 맨 위에서 챙깁니다._
 
 [![Release](https://img.shields.io/github/v/release/kgyujin/gitbell?logo=github)](https://github.com/kgyujin/gitbell/releases/latest)
 [![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black?logo=apple)](#macos)
@@ -12,9 +12,9 @@ _GitHub 활동을 Mac 메뉴 막대나 Windows·Linux 트레이에서 바로 봅
 [![Linux](https://img.shields.io/badge/Linux-AppImage%20%C2%B7%20deb-FCC624?logo=linux&logoColor=black)](#linux)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[설치](#설치) · [기능](#기능) · [사용 팁](#사용-팁) · [GitHub을 확인하는 방법](#github을-확인하는-방법) · [자주 묻는 질문](#자주-묻는-질문) · [English](README.md)
+[설치](#설치) · [기능](#기능) · [키보드](#키보드) · [GitHub을 확인하는 방법](#github을-확인하는-방법) · [자주 묻는 질문](#자주-묻는-질문) · [English](README.md)
 
-<img src="docs/readme/hero-ko.png" alt="macOS(밝은 화면)와 Windows(어두운 화면)의 GitBell. 리뷰, PR, push, 댓글이 보인다" width="820">
+<img src="docs/readme/hero-ko.png" alt="밝은 화면과 어두운 화면의 GitBell. 맨 위에 나를 기다리는 일, 마지막으로 본 뒤 새 소식, 오늘 활동이 보인다" width="820">
 
 </div>
 
@@ -24,8 +24,8 @@ _GitHub 활동을 Mac 메뉴 막대나 Windows·Linux 트레이에서 바로 봅
 
 <table>
 <tr>
-<td align="center" width="50%"><b>Windows</b><br><img src="docs/readme/demo-windows-ko.gif" alt="줄에 마우스를 올려 읽음 표시, 종류 칩, 검색, 저장소별 정렬, 우클릭 메뉴, 설정" width="400"></td>
-<td align="center" width="50%"><b>macOS</b><br><img src="docs/readme/demo-mac-ko.gif" alt="목록, 안 읽은 것 먼저, 저장소별, 내 PR, 되돌리기·새 버전 띠, 설정" width="400"></td>
+<td align="center" width="50%"><b>정리하기</b><br><img src="docs/readme/demo-triage-ko.gif" alt="맨 위의 나를 기다리는 일, 항목을 내일 아침까지 나중에 보기, 나중에 칸 펼치기, J로 옮겨 E로 읽음 표시" width="400"></td>
+<td align="center" width="50%"><b>찾기와 집중</b><br><img src="docs/readme/demo-find-ko.gif" alt="type:review is:unread 검색, 보기로 저장, 칩으로 다시 열기, 알림·목록·일반 설정 탭" width="400"></td>
 </tr>
 </table>
 
@@ -78,7 +78,7 @@ GNOME에서는 트레이 아이콘을 보려면 [AppIndicator 확장](https://ex
 
 ### GitHub 연결
 
-<img src="docs/readme/windows-onboarding-ko.png" alt="GitHub 계정 연결 화면" width="360" align="right">
+<img src="docs/readme/onboarding-ko.png" alt="GitHub 계정 연결 화면" width="360" align="right">
 
 [GitHub CLI](https://cli.github.com)를 쓰고 있다면 따로 할 일이 없습니다. `gh` 로그인을 그대로 씁니다.
 
@@ -91,73 +91,104 @@ GNOME에서는 트레이 아이콘을 보려면 [AppIndicator 확장](https://ex
 
 ## 기능
 
+### 나를 기다리는 일
+
+내게 온 리뷰 요청, 나를 부른 @멘션, 내 PR에 달린 리뷰와 댓글은 목록 맨 위 **나를 기다리는 일**에 따로 모입니다. 리뷰 요청은 읽어도 리뷰를 마칠 때까지 남고, 나머지는 읽으면 빠집니다. 필요 없을 때는 접어 둘 수 있습니다. 이미 읽어 오는 자료만으로 가려내므로 API 요청이 늘지 않고, AI도 쓰지 않습니다.
+
+목록 위의 **마지막으로 본 뒤 새 소식 N개**는 패널을 마지막으로 연 뒤 들어온 것을 종류별로 셉니다. 칩을 누르면 그것만 보이고, **여기까지 봤어요** 줄이 어디까지 봤는지 알려 줍니다.
+
+### 나중에 보기
+
+<img src="docs/readme/snooze-ko.png" alt="다시 알려 줄 때 메뉴: 1시간 뒤, 오늘 저녁(오후 6시), 내일 아침(오전 9시), 새 활동이 생기면" width="360" align="right">
+
+지금은 볼 수 없다면 항목에 마우스를 올려 알람 단추를 누르거나, <kbd>S</kbd>를 누르거나, 우클릭해 **나중에 보기…**를 고르세요. **1시간 뒤**, **오늘 저녁 (오후 6시)**, **내일 아침 (오전 9시)**, **새 활동이 생기면** 중에서 고릅니다. 항목은 맨 아래 **나중에** 칸으로 옮겨졌다가, 때가 되면 안 읽음으로 돌아오고 알림도 옵니다.
+
+<br clear="right">
+
+### 검색과 저장한 보기
+
+<img src="docs/readme/search-ko.png" alt="is:unread -type:commit 검색과 필터 아래의 저장한 보기 칩 '리뷰할 것'" width="360" align="right">
+
+제목, 사람, `#번호`로 찾거나, 아래 조건어를 섞어 좁힙니다.
+
+| 조건어 | 찾는 것 |
+| --- | --- |
+| `repo:web` | 이름에 *web*이 들어간 저장소 |
+| `author:mina` | mina가 한 활동 (`@mina`도 됩니다) |
+| `type:review` | `pr`, `merge`, `review`, `request`, `comment`, `commit`, `push` |
+| `is:unread` | `unread`, `read`, `mine`, `mention`, `bot` |
+| `-is:bot` | 조건어 앞에 `-`를 붙이면 그것을 뺍니다 |
+
+자주 쓰는 조건이 있다면 **보기 저장**을 누르고 이름을 붙이세요. 안 읽은 수가 붙은 칩이 생깁니다(8개까지). 칩을 한 번 더 누르면 전체로 돌아갑니다.
+
+<br clear="right">
+
+### 내 방식대로 받는 알림
+
+<img src="docs/readme/settings-notifications-ko.png" alt="알림 설정: 알림 받을 범위(모든 활동, 나와 관련된 것만, 꺼짐), 알림 잠시 끄기, 알림 받을 시간, 하루 요약 알림, 소리 내기" width="360" align="right">
+
+- **세 단계.** **모든 활동**, **나와 관련된 것만**(나를 기다리는 일과 내 PR의 모든 활동), **꺼짐** 중에서 고릅니다. 알릴 활동 종류도 고를 수 있습니다.
+- **저장소별 설정.** 항목을 우클릭해 그 저장소만 따로 정합니다. 내 저장소는 모든 활동, 시끄러운 저장소는 꺼짐처럼요.
+- **잠시 끄기.** 설정이나 트레이 아이콘 메뉴에서 1시간 동안, 오후 6시까지, 내일 오전 9시까지 끌 수 있습니다. 다시 켜면 그동안 놓친 것을 알림 하나로 요약해 줍니다.
+- **알림 받을 시간.** 요일과 시간을 정하면, 그 밖에 생긴 활동은 모아 두었다가 시간이 시작될 때 요약 알림 하나로 보냅니다. 리뷰 요청만은 그래도 바로 받을 수 있습니다.
+- **하루 요약 알림.** 하루 한 번, 정한 시각에 아직 안 읽은 것을 알림 하나로 알려 줍니다.
+
+<br clear="right">
+
+### 목록에서 더
+
 <table>
 <tr>
 <td width="50%" valign="top">
 
-**한 목록에 모두.** PR 올라옴·머지·닫힘, 승인, 수정 요청, 댓글, push, 새 브랜치를 한곳에서 봅니다. 안 읽은 항목에 마우스를 올리면 열지 않고 읽음으로 바꿀 수 있습니다.
+**우클릭 메뉴.** 열기, 링크 복사, 읽음·안 읽음 표시, 그 저장소만 보기, 저장소 알림 범위 정하기, 저장소 숨기기.
 
 </td>
 <td width="50%" valign="top">
 
-**빠르게 찾기.** 종류, 저장소, 안 읽음, **내 PR**(내 PR에 다른 사람이 한 활동)로 거르고, 제목·사람·`#번호`로 검색합니다.
+**촘촘한 목록.** 한 번에 많이 보고 싶을 때는 항목을 한 줄씩 보여 줍니다. 그림은 알림을 잠시 끈 상태로, 맨 위에서 바로 **다시 켜기**를 누를 수 있습니다.
 
 </td>
 </tr>
 <tr>
-<td><img src="docs/readme/mac-repo-ko.png" alt="저장소별로 묶인 목록. 묶음마다 읽음 표시가 있다" width="380"></td>
-<td><img src="docs/readme/windows-search-ko.png" alt="contrast로 검색해 두 항목만 남은 목록" width="380"></td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-**소음 줄이기.** 내 활동은 기본으로 숨깁니다. 항목을 우클릭해 링크 복사, 안 읽음 표시, 그 저장소만 보기, 저장소 숨기기를 할 수 있습니다.
-
-</td>
-<td width="50%" valign="top">
-
-**원하는 알림만.** 시스템 알림 배너로 알리고 소리는 켜고 끌 수 있습니다. 종류별로 끄거나 내가 올린 PR 소식만 받을 수도 있습니다.
-
-</td>
-</tr>
-<tr>
-<td><img src="docs/readme/windows-menu-ko.png" alt="우클릭 메뉴: 브라우저에서 열기, 링크 복사, 읽음 표시, web만 보기, web 숨기기" width="380"></td>
-<td><img src="docs/readme/mac-settings-ko.png" alt="설정: 알림 종류, 목록 옵션, 확인 간격" width="380"></td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-**되돌리기와 업데이트.** 묶음 전체를 잘못 읽음으로 바꿨다면 <kbd>⌘</kbd> <kbd>Z</kbd> / <kbd>Ctrl</kbd> <kbd>Z</kbd>로 되돌립니다. 새 버전이 나오면 띠로 알리고, 누르면 내려받기 페이지를 엽니다.
-
-</td>
-<td width="50%" valign="top">
-
-**원하는 순서로.** 최신순, 저장소별, 안 읽은 것 먼저로 정렬합니다. 메뉴에서 저장소 하나만 고를 수 있고, 이름 옆에 안 읽은 수가 보입니다.
-
-</td>
-</tr>
-<tr>
-<td><img src="docs/readme/mac-banners-ko.png" alt="바닥 줄 위의 되돌리기 띠와 새 버전 띠" width="380"></td>
-<td><img src="docs/readme/windows-repos-ko.png" alt="안 읽은 수와 전체 수가 보이는 저장소 메뉴" width="380"></td>
+<td><img src="docs/readme/menu-ko.png" alt="우클릭 메뉴: 브라우저에서 열기, 링크 복사, 읽음 표시, 나중에 보기…, web만 보기, web 알림 범위, web 숨기기" width="380"></td>
+<td><img src="docs/readme/compact-ko.png" alt="한 줄씩 보이는 촘촘한 목록과 알림을 쉬는 중 띠" width="380"></td>
 </tr>
 </table>
 
-**GitHub과 같은 읽음 상태.** GitHub에서 읽은 PR·이슈는 GitBell에서도 읽음이 되고, GitBell에서 한 PR·이슈의 활동을 모두 읽으면 GitHub 알림도 읽음이 됩니다(GitHub은 알림을 다시 안 읽음으로 돌릴 수 없어, 되돌리기를 누를 수 있는 몇 초가 지난 뒤 바꿉니다). push처럼 GitHub 알림이 없는 활동은 이 컴퓨터에만 기록합니다.
+- **필터.** 종류(PR, 리뷰, 커밋), 저장소, **내 PR**(내 PR에 다른 사람이 한 활동), **안 읽음**으로 좁힙니다. 최신순, 저장소별, 안 읽은 것 먼저로 정렬합니다.
+- **소음 줄이기.** 내가 한 활동은 처음부터 숨기고, 봇 활동도 숨길 수 있습니다.
+- **되돌리기.** 묶음을 통째로 읽음 표시했다면 <kbd>⌘</kbd> <kbd>Z</kbd> / <kbd>Ctrl</kbd> <kbd>Z</kbd>로 되돌립니다.
+- **GitHub과 읽음 상태 맞추기.** GitHub에서 읽은 PR·이슈는 GitBell에서도 읽음이 됩니다. GitBell에서 PR이나 이슈의 활동을 모두 읽으면 GitHub 알림도 읽음으로 바뀝니다. GitHub은 알림을 다시 안 읽음으로 돌릴 수 없어서, 되돌릴 수 있도록 몇 초 기다렸다가 바꿉니다. push처럼 GitHub 알림이 없는 활동은 이 컴퓨터에서만 기억합니다.
+- **활동 차트.** 차트 단추를 누르면 최근 7일 활동을 종류별로, 6개월 활동을 격자로, 가장 바쁜 저장소를 보여 줍니다.
 
-**활동 차트.** 헤더의 차트 단추를 누르면 최근 7일의 날짜별 활동(PR · 리뷰 · 커밋), 그날 가장 많은 종류의 색으로 칠한 최근 6개월 잔디, 활동이 많은 저장소를 봅니다. 날짜에 마우스를 올리면 그날의 수가 보입니다. GitBell이 확인하면서 날짜별로 세고, 처음 한 번은 6개월 중 그 전 날짜를 GitHub에서 뒤에서 불러와 채웁니다(지난 커밋은 기본 브랜치 커밋 수로 셉니다).
+### 세 탭으로 나눈 설정
 
-시스템의 밝은·어두운 화면과 언어(한국어·영어)를 따르고, 키보드와 화면 읽기 프로그램(VoiceOver, 내레이터)으로도 쓸 수 있습니다.
+<img src="docs/readme/settings-general-ko.png" alt="일반 설정: 계정, 확인 간격, 로그인 시 열기, 트레이 수, 어디서나 GitBell 여는 단축키" width="360" align="right">
 
-## 사용 팁
+**알림**, **목록**, **일반** 탭으로 나뉩니다. 일반 탭에서는 이런 것을 정합니다.
 
-| 하고 싶은 것 | 방법 |
+- **어디서나 GitBell 열기.** 어느 앱에서든 단축키로 패널을 열고 닫습니다. 기본은 <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>G</kbd>(Mac: <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>G</kbd>)이고, 바꾸거나 끌 수 있습니다.
+- **트레이 수.** 모든 안 읽음을 셀지, 나를 기다리는 일만 셀지 고릅니다. 트레이의 종에는 작은 고양이 귀가 있고, 안 읽은 것이 있으면 속이 채워져서 수를 꺼도 알 수 있습니다.
+
+GitBell은 시스템의 밝은·어두운 화면과 언어(한국어·영어)를 따르고, 키보드와 화면 읽기 프로그램(VoiceOver, 내레이터)으로도 쓸 수 있습니다.
+
+<br clear="right">
+
+## 키보드
+
+| 하고 싶은 것 | 누를 키 |
 | --- | --- |
-| 검색 | <kbd>⌘</kbd> <kbd>F</kbd> (Windows: <kbd>Ctrl</kbd> <kbd>F</kbd>) |
-| 지금 새로고침 | <kbd>⌘</kbd> <kbd>R</kbd> (Windows: <kbd>Ctrl</kbd> <kbd>R</kbd>) |
+| 어느 앱에서든 GitBell 열고 닫기 | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>G</kbd> (Mac: <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>G</kbd>) |
+| 다음 / 이전 항목 | <kbd>J</kbd> / <kbd>K</kbd> (화살표 키도 됩니다) |
+| 항목 열기 | <kbd>Enter</kbd> |
+| 읽음 표시 | <kbd>E</kbd> |
+| 나중에 보기 | <kbd>S</kbd> |
+| 검색 | <kbd>/</kbd> 또는 <kbd>⌘</kbd> <kbd>F</kbd> (Windows: <kbd>Ctrl</kbd> <kbd>F</kbd>) |
+| 지금 확인 | <kbd>⌘</kbd> <kbd>R</kbd> (Windows: <kbd>Ctrl</kbd> <kbd>R</kbd>) |
 | 설정 열기 | <kbd>⌘</kbd> <kbd>,</kbd> (Windows: <kbd>Ctrl</kbd> <kbd>,</kbd>) |
 | 읽음 표시 되돌리기 | <kbd>⌘</kbd> <kbd>Z</kbd> (Windows: <kbd>Ctrl</kbd> <kbd>Z</kbd>) |
-| 링크 복사, 안 읽음 표시, 저장소 숨기기 | 항목을 우클릭 (Windows 키보드: <kbd>Shift</kbd> <kbd>F10</kbd>) |
-| 저장소 하나를 통째로 읽음 표시 | **저장소별**로 정렬한 뒤 저장소 제목 옆 **읽음 표시** |
+| 우클릭 메뉴 | <kbd>Shift</kbd> <kbd>F10</kbd> (Windows) |
 | 검색·설정·패널 닫기 | <kbd>Esc</kbd> |
 
 ## GitHub을 확인하는 방법
@@ -205,7 +236,7 @@ SAML SSO를 쓰는 조직이라면 토큰을 그 조직에 승인해야 합니�
 <details>
 <summary><b>알림 배너가 안 떠요.</b></summary>
 
-GitBell의 **설정 → 알림**에서 **테스트 알림**을 눌러 보세요. 아무것도 뜨지 않으면 **시스템 설정 → 알림 → GitBell**에서 알림을 허용하고 스타일을 **배너**나 **알림**으로 바꾸세요. 집중 모드가 켜져 있을 때도 배너가 가려집니다.
+먼저 알림을 잠시 꺼 두었거나 **알림 받을 시간** 밖이 아닌지(그러면 목록 맨 위에 띠가 보입니다), 그 저장소를 **꺼짐**으로 두지 않았는지(항목을 우클릭) 확인하세요. 그다음 GitBell의 **설정 → 알림**에서 **테스트 알림**을 눌러 보세요. 아무것도 뜨지 않으면 **시스템 설정 → 알림 → GitBell**에서 알림을 허용하고 스타일을 **배너**나 **알림**으로 바꾸세요. 집중 모드가 켜져 있을 때도 배너가 가려집니다.
 
 Windows에서는 **설정 → 알림 → 시스템 설정 열기**에서 GitBell 알림이 켜져 있는지 확인하세요. 방해 금지(집중 지원)가 켜져 있으면 배너가 뜨지 않습니다.
 </details>

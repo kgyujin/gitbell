@@ -32,7 +32,7 @@ function isolatedEnv(extra = {}) {
 async function launch({ args = [], env = isolatedEnv(), show = true } = {}) {
   const app = await electron.launch({
     executablePath: require(path.join(APP_DIR, 'node_modules', 'electron')),
-    args: [APP_DIR, ...(show ? ['--show'] : []), ...args],
+    args: ['-r', path.join(__dirname, 'preload-perf.js'), APP_DIR, ...(show ? ['--show'] : []), ...args],
     env,
   });
   const window = await app.firstWindow();
