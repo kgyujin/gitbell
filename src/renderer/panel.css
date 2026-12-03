@@ -606,8 +606,7 @@ code {
 .tab.selected { color: var(--accent-text); border-bottom-color: var(--accent-text); font-weight: 600; }
 
 .segments.wide { display: grid; grid-template-columns: repeat(3, 1fr); margin-left: 24px; }
-.segments.wide .segment { height: var(--control-md); padding: 0 6px; }
-.segments.small .segment { padding: 0 6px; }
+.segments.wide .segment { height: var(--control-md); }
 .wrap { flex-wrap: wrap; gap: 6px; }
 .days { display: flex; gap: 4px; margin-bottom: 6px; }
 .day { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: var(--control-sm); border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); font-size: 11px; font-weight: 500; }
@@ -638,7 +637,7 @@ kbd, .shortcut {
 
 /* 간격 4px. 8px이면 영어에서 줄이 넘쳐 '1 / min'처럼 감겼다. */
 .segments { display: flex; gap: 4px; flex: none; }
-.segment { display: inline-flex; align-items: center; justify-content: center; height: var(--control-sm); padding: 0 8px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.segment { display: inline-flex; align-items: center; justify-content: center; height: var(--control-sm); padding: 0 6px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 .segment:not(.selected):hover { background: var(--hover); }
 .segment.selected { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }

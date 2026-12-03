@@ -39,6 +39,8 @@ const STATES = {
   noMatch: () => { view = { ...view, sections: [], isFiltering: true }; render(); },
   onboarding: () => { view = { ...view, showsOnboarding: true }; render(); },
   settings: () => { view = { ...view, showingSettings: true }; render(); },
+  settingsList: () => { view = { ...view, showingSettings: true }; render(); document.querySelector('[data-ui="tab:list"]').click(); },
+  settingsGeneral: () => { view = { ...view, showingSettings: true }; render(); document.querySelector('[data-ui="tab:general"]').click(); },
   // 아주 긴 숨긴 저장소 이름이 설정 화면 전체를 옆으로 밀면 안 된다.
   settingsLongNames: () => {
     view = { ...view, showingSettings: true, settings: { ...view.settings,
@@ -88,6 +90,10 @@ function measure(tolerance) {
     for (let node = element.parentElement; node; node = node.parentElement) {
       const style = getComputedStyle(node);
       if (style.overflowX !== 'visible') right = Math.min(right, node.getBoundingClientRect().right);
+      // 설정 카드 안의 것은 카드 안쪽 여백까지만 쓴다(카드 테두리를 넘어가면 깨져 보인다).
+      if (node.matches('.card')) {
+        right = Math.min(right, node.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth));
+      }
     }
     return right;
   };
