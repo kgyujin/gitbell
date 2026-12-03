@@ -596,7 +596,9 @@ function appearanceSettings(s) {
         <span class="row-label"><span>${esc(t(label))}</span><span class="subtitle">${esc(t(mine ? 'My picture' : face))}</span></span>
         ${mine ? `<button type="button" class="pill" aria-label="${esc(`${t(label)}: ${t('Remove')}`)}" ${actionAttrs('removeThemeImage', situation)}>${esc(t('Remove'))}</button>` : ''}
         <button type="button" class="pill" aria-label="${esc(`${t(label)}: ${t('Choose a picture…')}`)}" ${actionAttrs('pickThemeImage', situation)}>${esc(t(mine ? 'Change…' : 'Choose…'))}</button></div>`;
-    }).join('')}</div>` : '');
+    }).join('')}
+    <div class="picture-import"><button type="button" class="pill with-icon" ${actionAttrs('importThemeImages')}>${icon('folder')}${esc(t('Import from folder…'))}</button>
+      <span class="subtitle">${esc(t('Name files as new, busy, problem, rest, paused — or in Korean.'))}</span></div></div>` : '');
   return [themes, DIVIDER, accent, DIVIDER, pictures].join('');
 }
 

@@ -587,6 +587,46 @@ function removeThemeImage(situation) {
   model.setThemeImage(theme, situation, null);
 }
 
+const { parseImageFilename } = require('./image-import');
+
+/**
+ * 폴더에서 그림을 한꺼번에 가져온다. 파일 이름이 상황·테마에 맞으면 그 자리에 넣는다.
+ * 이름 규칙: {상황}.png → 지금 테마에, {테마}-{상황}.png → 그 테마에.
+ * 한글 이름도 된다: 새알림.png, 치이카와-바쁨.jpg.
+ */
+async function importThemeImages() {
+  pickingFile = true;
+  let result;
+  try {
+    result = await dialog.showOpenDialog(panel, {
+      title: l10n.t('Choose a folder with pictures'),
+      properties: ['openDirectory'],
+    });
+  } finally {
+    pickingFile = false;
+    if (panel.isVisible()) panel.focus();
+  }
+  if (result.canceled || !result.filePaths[0]) return;
+  const dir = result.filePaths[0];
+  let files;
+  try { files = fs.readdirSync(dir); } catch { return; }
+  const currentTheme = model.currentTheme();
+  for (const name of files) {
+    const parsed = parseImageFilename(name, currentTheme);
+    if (!parsed) continue;
+    let image = nativeImage.createFromPath(path.join(dir, name));
+    if (image.isEmpty()) continue;
+    const { width, height } = image.getSize();
+    const scale = Math.min(1, THEME_IMAGE_MAX / Math.max(width, height));
+    if (scale < 1) image = image.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'best' });
+    const file = themeImageFile(parsed.theme, parsed.situation);
+    if (file) {
+      try { fs.writeFileSync(file, image.toPNG()); } catch { continue; }
+    }
+    model.setThemeImage(parsed.theme, parsed.situation, image.toDataURL());
+  }
+}
+
 // MARK: 화면과 주고받기
 
 /** 화면이 부를 수 있는 동작. 이름으로만 부르고, 주소 같은 값은 앱이 정한다. */
@@ -627,6 +667,7 @@ function registerIPC() {
     setOptions: (patch) => model.setOptions(patch),
     pickThemeImage: (situation) => pickThemeImage(situation),
     removeThemeImage: (situation) => removeThemeImage(situation),
+    importThemeImages: () => importThemeImages(),
     sendTestNotification: () => model.sendTestNotification(),
     openUpdate: () => model.openUpdate(),
     networkOnline: () => model.networkOnline(),

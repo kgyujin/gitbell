@@ -333,3 +333,6 @@
 "Choose a picture" = "그림 고르기";
 "Pictures" = "그림";
 "Remove" = "지우기";
+"Import from folder…" = "폴더에서 가져오기…";
+"Choose a folder with pictures" = "그림이 든 폴더 고르기";
+"Name files as new, busy, problem, rest, paused — or in Korean." = "파일 이름을 새알림, 바쁨, 문제, 쉬기, 멈춤으로 지으세요.";
