@@ -103,7 +103,7 @@ function renderHeader() {
     ${view.showsOnboarding ? '' : iconButton('search', keys(t('Search (Ctrl+F)')), 'data-ui="toggleSearch"', { active: view.showingSearch })}
     ${view.unreadCount > 0 ? iconButton('checkCircle', t('Mark all as read'), actionAttrs('markRead')) : ''}
     ${iconButton('refresh', keys(t('Refresh (Ctrl+R)')), actionAttrs('refresh'), { spinning: view.isRefreshing })}
-    ${view.showsOnboarding ? '' : iconButton('eye', t('My reviews'), actionAttrs('setShowingReviews', true))}
+    ${view.showsOnboarding ? '' : iconButton('userCheck', t('My reviews'), actionAttrs('setShowingReviews', true))}
     ${iconButton('settings', keys(t('Settings (Ctrl+,)')), actionAttrs('setShowingSettings', true))}`;
 }
 
@@ -568,12 +568,13 @@ function reviewRow(pull, { kind, label, time, flag = '', alert = false }) {
   const [symbol, tint] = KIND_STYLE[kind] || ['pullRequest', 'gray'];
   const where = `${pull.repo.split('/').pop()} #${pull.number}`;
   const name = [pull.title, label, pull.author, where, flag].filter(Boolean).join('. ');
-  return `<div class="row-wrap"><button type="button" class="row-item" aria-label="${esc(name)}" ${actionAttrs('openPullRequest', pull.repo, pull.number)}>
+  // 제목이 잘리기 쉬워, 줄 어디에 마우스를 올려도 PR 제목이 보이게 한다.
+  return `<div class="row-wrap"><button type="button" class="row-item" title="${esc(pull.title)}" aria-label="${esc(name)}" ${actionAttrs('openPullRequest', pull.repo, pull.number)}>
       <span class="kind-badge tint-${tint}">${icon(symbol)}</span>
       <span class="row-text">
-        <span class="context"><span class="repo" title="${esc(pull.repo)}">${esc(pull.repo.split('/').pop())}</span><span class="target">#${pull.number}</span>
+        <span class="context"><span class="repo">${esc(pull.repo.split('/').pop())}</span><span class="target">#${pull.number}</span>
           <span class="spacer"></span><span class="time" data-time="${esc(time)}">${esc(relative(time))}</span></span>
-        <span class="title" dir="auto" title="${esc(pull.title)}">${esc(pull.title)}</span>
+        <span class="title" dir="auto">${esc(pull.title)}</span>
         <span class="meta"><span class="kind tint-${tint}">${esc(label)}</span><span class="tertiary">·</span>${avatarImage(pull.avatar)}<span class="actor">${esc(pull.author)}</span>
           <span class="spacer"></span>${flag ? `<span class="review-flag${alert ? ' alert' : ''}" title="${esc(flag)}">${alert ? icon('arrowUp') : ''}<span class="flag-text">${esc(flag)}</span></span>` : ''}</span>
       </span></button></div>`;

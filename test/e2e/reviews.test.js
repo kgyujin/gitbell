@@ -24,6 +24,10 @@ test('내 리뷰: 리뷰할 수 있는 PR과 내가 리뷰한 PR을 보이고 Es
   assert.deepEqual(await titles('reviewable'), ['Cache user sessions in Redis', 'Add rate limiting to public endpoints', 'New color tokens for charts']);
   assert.match(await window.locator('#reviews section[data-section="reviewable"] .kind').first().textContent(), /Review requested/);
   assert.deepEqual(await titles('reviewed'), ['Spacing scale v2', 'Return 429 with Retry-After', 'Prefetch search results on hover']);
+  // 제목이 잘리기 쉬워, 줄 어디에 마우스를 올려도 저장소 이름이 아니라 PR 제목이 보인다.
+  const tooltips = await window.locator('#reviews .row-wrap').evaluateAll((rows) => rows.map((row) =>
+    [...row.querySelectorAll('[title]')].filter((element) => !element.matches('.review-flag')).map((element) => element.title)));
+  assert.deepEqual(tooltips.map((list) => [...new Set(list)]), [...await titles('reviewable'), ...await titles('reviewed')].map((title) => [title]));
   const flags = await window.locator('#reviews section[data-section="reviewed"] .row-wrap').evaluateAll((rows) => rows.map((row) => row.querySelector('.review-flag')?.textContent || ''));
   assert.deepEqual(flags, ['New commits', '', 'Merged']);
   assert.equal(await window.locator('#reviews .review-flag.alert').count(), 1);

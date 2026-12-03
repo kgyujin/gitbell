@@ -101,7 +101,7 @@ Above the list, **N new since you last looked** counts what arrived since you la
 
 <img src="docs/readme/reviews-en.png" alt="My reviews: pull requests you can review, with the review request first, then pull requests you reviewed, one flagged with New commits" width="360" align="right">
 
-The eye button in the header opens **My reviews**, a quick way to keep track of your review work:
+The person button in the header opens **My reviews**, a quick way to keep track of your review work:
 
 - **Pull requests you can review.** Open pull requests by others that you haven't reviewed yet. Drafts are left out, and the ones where your review is requested come first.
 - **Pull requests you reviewed.** Your last 30 days of reviews, with where you left them (approved, changes requested, commented). When new commits arrive after your review, it says **New commits** so you know to look again. Merged and closed ones are marked too.
