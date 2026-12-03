@@ -447,3 +447,22 @@ test('패널을 다시 열면 지난번 초점(돋보기) 고리가 남지 않�
   await window.waitForFunction(() => !document.activeElement.matches(':focus-visible'));
   assert.equal(await window.evaluate(() => document.activeElement === document.body), true);
 });
+
+// 아이콘 hover 동효: 단추에 마우스를 올리면 그 아이콘의 층만 CSS로 한 번 움직이고, 목록 줄의 아이콘은 움직이지 않는다.
+test('단추에 마우스를 올리면 아이콘이 움직이고, 목록 줄 아이콘은 그대로다', async (t) => {
+  const { app, window, errors } = await launch({ args: ['--demo'] });
+  t.after(() => app.close());
+  await window.waitForSelector('.row-item');
+  const animation = (selector) => window.evaluate((s) => getComputedStyle(document.querySelector(s)).animationName, selector);
+  assert.equal(await animation('.icon-button .icon[data-i="settings"] [data-l="all"]'), 'none');
+  await window.locator('.icon-button:has(.icon[data-i="settings"])').hover();
+  assert.equal(await animation('.icon-button .icon[data-i="settings"] [data-l="all"]'), 'k-rotate');
+  await window.locator('.icon-button:has(.icon[data-i="search"])').hover();
+  assert.equal(await animation('.icon-button .icon[data-i="search"] [data-l="all"]'), 'k-orbit');
+  const row = window.locator('.list .row-item').first();
+  await row.hover();
+  const badge = await row.evaluate((element) => [...element.querySelectorAll('.kind-badge .icon [data-l], .kind-badge .icon [pathLength]')]
+    .map((layer) => getComputedStyle(layer).animationName).filter((name) => name !== 'none'));
+  assert.deepEqual(badge, []);
+  assert.deepEqual(errors, []);
+});

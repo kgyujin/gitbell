@@ -653,3 +653,107 @@ kbd, .shortcut {
   .kind-badge { border: 1px solid CanvasText; }
 }
 
+
+/* 아이콘 hover 동효(Kubai Icons 선형 세트의 동효를 CSS로 옮겼다).
+   단추·링크에 마우스를 올릴 때 그 아이콘의 층(data-l)만 한 번 움직이고 제자리로 돌아온다. 스크립트 없이 CSS만 쓰고,
+   목록 줄(.row-item)의 아이콘은 움직이지 않는다. 움직임 줄이기를 켠 사람에게는 움직이지 않는다. */
+.icon [data-l] { transform-box: view-box; }
+@keyframes k-wiggle { 20% { transform: rotate(var(--deg)); } 40% { transform: rotate(calc(var(--deg) * -0.6)); }
+  60% { transform: rotate(calc(var(--deg) * 0.35)); } 80% { transform: rotate(calc(var(--deg) * -0.15)); } }
+@keyframes k-rotate { to { transform: rotate(var(--deg)); } }
+@keyframes k-orbit { 25% { transform: translate(var(--r), calc(var(--r) * -1)); } 50% { transform: translate(0, calc(var(--r) * -2)); }
+  75% { transform: translate(calc(var(--r) * -1), calc(var(--r) * -1)); } }
+@keyframes k-shake { 20% { transform: translateX(var(--x)); } 40% { transform: translateX(calc(var(--x) * -1)); }
+  60% { transform: translateX(calc(var(--x) * 0.6)); } 80% { transform: translateX(calc(var(--x) * -0.4)); } }
+@keyframes k-beat { 25% { transform: scale(calc(1 + var(--amp))); } 50% { transform: scale(1); } 75% { transform: scale(calc(1 + var(--amp) * 0.6)); } }
+@keyframes k-bounce { 40% { transform: translateY(calc(var(--amp) * -1)); } 75% { transform: scaleY(0.94); } }
+@keyframes k-draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+@keyframes k-dim { 50% { opacity: 0.25; } }
+@keyframes k-keys { 40% { transform: translate(var(--x0), var(--y0)) scale(var(--sx0), var(--sy0)); }
+  75% { transform: translate(var(--x1), var(--y1)) scale(var(--sx1), var(--sy1)); } }
+@media (prefers-reduced-motion: reduce) { .icon [data-l], .icon [pathLength] { animation: none !important; } }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="bell"] [data-l="body"] { --deg: 8deg; transform-origin: 12px 3px; animation: k-wiggle 600ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="bell"] [data-l="rim"] { --deg: 8deg; transform-origin: 12px 3px; animation: k-wiggle 600ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="bell"] [data-l="clapper"] { --deg: 11deg; transform-origin: 12px 3px; animation: k-wiggle 600ms cubic-bezier(.3, .7, .4, 1) 50ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="search"] [data-l="all"] { --r: 0.9px; transform-origin: 12px 12px; animation: k-orbit 600ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="checkCircle"] [data-l="check"] > [pathLength] { animation: k-draw 450ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="refresh"] [data-l="all"] { --deg: 360deg; transform-origin: 12px 12px; animation: k-rotate 700ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="settings"] [data-l="all"] { --deg: 90deg; transform-origin: 12px 12px; animation: k-rotate 450ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="chevronLeft"] [data-l="all"] { --x0: -1.6px; --x1: 0.3px; --y0: 0px; --y1: 0px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="chevronDown"] [data-l="all"] { --x0: 0px; --x1: 0px; --y0: 1.6px; --y1: -0.3px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="chevronRight"] [data-l="all"] { --x0: 1.6px; --x1: -0.3px; --y0: 0px; --y1: 0px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="folder"] [data-l="front"] { --x0: 0px; --x1: 0px; --y0: 0px; --y1: 0px; --sx0: 1; --sx1: 1; --sy0: 0.5; --sy1: 1; transform-origin: 12px 19px; animation: k-keys 300ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="folder"] [data-l="all"] { --amp: 0.5px; transform-origin: 12px 20px; animation: k-bounce 550ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="sort"] [data-l="a1"] { --x0: 0px; --x1: 0px; --y0: -1.4px; --y1: 0.3px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="sort"] [data-l="a2"] { --x0: 0px; --x1: 0px; --y0: 1.4px; --y1: -0.3px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="x"] [data-l="x"] { --deg: 90deg; transform-origin: 12px 12px; animation: k-rotate 450ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="check"] [data-l="check"] > [pathLength] { animation: k-draw 450ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="pullRequest"] [data-l="req"] > [pathLength] { animation: k-draw 450ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="merge"] [data-l="merge"] > [pathLength] { animation: k-draw 450ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="exclamation"] [data-l="all"] { --x: 0.8px; transform-origin: 12px 12px; animation: k-shake 450ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="eye"] [data-l="all"] { --x0: 0px; --x1: 0px; --y0: 0px; --y1: 0px; --sx0: 1; --sx1: 1; --sy0: 0.12; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="comment"] [data-l="d0"] { animation: k-dim 360ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="comment"] [data-l="d1"] { animation: k-dim 360ms ease-out 100ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="comment"] [data-l="d2"] { animation: k-dim 360ms ease-out 200ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="arrowUp"] [data-l="all"] { --x0: 0px; --x1: 0px; --y0: -1.6px; --y1: 0.3px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="forcePush"] [data-l="all"] { --deg: -360deg; transform-origin: 12px 12px; animation: k-rotate 700ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="branch"] [data-l="branch"] > [pathLength] { animation: k-draw 450ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="branch"] [data-l="n1"] { --x0: 0px; --x1: 0px; --y0: 0px; --y1: 0px; --sx0: 0.6; --sx1: 1.1; --sy0: 0.6; --sy1: 1.1; transform-origin: 18px 6.5px; animation: k-keys 320ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="person"] [data-l="head"] { --amp: 1.3px; transform-origin: 12px 21px; animation: k-bounce 550ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="person"] [data-l="body"] { --amp: 1.3px; transform-origin: 12px 21px; animation: k-bounce 550ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="warning"] [data-l="stem"] { --x: 0.8px; transform-origin: 12px 12px; animation: k-shake 450ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="warning"] [data-l="dot"] { --x: 0.8px; transform-origin: 12px 12px; animation: k-shake 450ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="download"] [data-l="arrow"] { --x0: 0px; --x1: 0px; --y0: 1.1px; --y1: -0.2px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="download"] [data-l="head"] { --x0: 0px; --x1: 0px; --y0: 1.1px; --y1: -0.2px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="power"] [data-l="ring"] > [pathLength] { animation: k-draw 450ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="power"] [data-l="stem"] > [pathLength] { animation: k-draw 450ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="send"] [data-l="all"] { --x0: 3.5px; --x1: -3.5px; --y0: -3.5px; --y1: 3.5px; --sx0: 0.62; --sx1: 0.62; --sy0: 0.62; --sy1: 0.62; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="speaker"] [data-l="w1"] { animation: k-dim 360ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="speaker"] [data-l="w2"] { animation: k-dim 360ms ease-out 100ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="eyeOff"] [data-l="slash"] > [pathLength] { animation: k-draw 450ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="eyeOff"] [data-l="eye"] { --x0: 0px; --x1: 0px; --y0: 0px; --y1: 0px; --sx0: 1; --sx1: 1; --sy0: 0.2; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 260ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="eyeOff"] [data-l="iris"] { --x0: 0px; --x1: 0px; --y0: 0px; --y1: 0px; --sx0: 1; --sx1: 1; --sy0: 0.2; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 260ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="cpu"] [data-l="core"] { --amp: 0.16; transform-origin: 12px 12px; animation: k-beat 600ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="hash"] [data-l="v1"] > [pathLength] { animation: k-draw 450ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="hash"] [data-l="v2"] > [pathLength] { animation: k-draw 450ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="hash"] [data-l="h1"] > [pathLength] { animation: k-draw 450ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="hash"] [data-l="h2"] > [pathLength] { animation: k-draw 450ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="clock"] [data-l="min"] { --deg: 360deg; transform-origin: 12px 12px; animation: k-rotate 700ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="circleDot"] [data-l="dot"] { --x0: 0px; --x1: 0px; --y0: 0px; --y1: 0px; --sx0: 0.35; --sx1: 1.12; --sy0: 0.35; --sy1: 1.12; transform-origin: 12px 12px; animation: k-keys 300ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="circleDot"] [data-l="hole"] { --x0: 0px; --x1: 0px; --y0: 0px; --y1: 0px; --sx0: 0.35; --sx1: 1.12; --sy0: 0.35; --sy1: 1.12; transform-origin: 12px 12px; animation: k-keys 300ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="hourglass"] [data-l="glass"] { --deg: 180deg; transform-origin: 12px 12px; animation: k-rotate 700ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="hourglass"] [data-l="bars"] { --deg: 180deg; transform-origin: 12px 12px; animation: k-rotate 700ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="hourglass"] [data-l="sand"] { --x0: 0px; --x1: 0px; --y0: 0px; --y1: 0px; --sx0: 1; --sx1: 1; --sy0: 0.05; --sy1: 0.05; transform-origin: 12px 20px; animation: k-keys 700ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="filter"] [data-l="l0"] { --x0: 0px; --x1: 0px; --y0: 0px; --y1: 0px; --sx0: 0.6; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 13px; animation: k-keys 240ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="filter"] [data-l="l1"] { --x0: 0px; --x1: 0px; --y0: 0px; --y1: 0px; --sx0: 0.6; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 13px; animation: k-keys 240ms cubic-bezier(.3, .7, .4, 1) 80ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="filter"] [data-l="l2"] { --x0: 0px; --x1: 0px; --y0: 0px; --y1: 0px; --sx0: 0.6; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 13px; animation: k-keys 240ms cubic-bezier(.3, .7, .4, 1) 160ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="question"] [data-l="hook"] { --deg: 12deg; transform-origin: 12px 17px; animation: k-wiggle 600ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="question"] [data-l="dot"] { --deg: 12deg; transform-origin: 12px 17px; animation: k-wiggle 600ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="calendar"] [data-l="d0"] { animation: k-dim 360ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="calendar"] [data-l="d1"] { animation: k-dim 360ms ease-out 110ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="calendar"] [data-l="d2"] { animation: k-dim 360ms ease-out 220ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="calendar"] [data-l="d3"] { animation: k-dim 360ms ease-out 330ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="calendar"] [data-l="d4"] { animation: k-dim 360ms ease-out 440ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="calendar"] [data-l="d5"] { animation: k-dim 360ms ease-out 550ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="undo"] [data-l="all"] { --x0: -1.4px; --x1: 0.25px; --y0: 0px; --y1: 0px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="external"] [data-l="arrow"] { --x0: 1.2px; --x1: -0.2px; --y0: -1.2px; --y1: 0.2px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="copy"] [data-l="front"] { --x0: 1px; --x1: 0px; --y0: 1px; --y1: 0px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="copy"] [data-l="back"] { --x0: -0.9px; --x1: 0px; --y0: -0.9px; --y1: 0px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="link"] [data-l="left"] { --x0: -1px; --x1: 0.2px; --y0: 0px; --y1: 0px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="link"] [data-l="right"] { --x0: 1px; --x1: -0.2px; --y0: 0px; --y1: 0px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="lock"] [data-l="shackle"] { --x0: 0px; --x1: 0px; --y0: -1.8px; --y1: 0px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 260ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="userPlus"] [data-l="badge"] { --deg: 90deg; transform-box: fill-box; transform-origin: center; animation: k-rotate 450ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="moon"] [data-l="all"] { --deg: 12deg; transform-origin: 12px 12px; animation: k-wiggle 600ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="alarm"] [data-l="all"] { --deg: 7deg; transform-origin: 12px 13px; animation: k-wiggle 600ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="bookmark"] [data-l="all"] { --x0: 0px; --x1: 0px; --y0: 0px; --y1: 0px; --sx0: 1; --sx1: 1; --sy0: 0.62; --sy1: 1; transform-origin: 12px 2px; animation: k-keys 200ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="plus"] [data-l="plus"] { --deg: 90deg; transform-origin: 12px 12px; animation: k-rotate 450ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="keyboard"] [data-l="k0"] { animation: k-dim 360ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="keyboard"] [data-l="k1"] { animation: k-dim 360ms ease-out 120ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="keyboard"] [data-l="k2"] { animation: k-dim 360ms ease-out 240ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="keyboard"] [data-l="k3"] { animation: k-dim 360ms ease-out 360ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="keyboard"] [data-l="space"] { animation: k-dim 360ms ease-out 480ms both; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="at"] [data-l="ring"] > [pathLength] { animation: k-draw 450ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="at"] [data-l="tail"] > [pathLength] { animation: k-draw 450ms ease-out; }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="rows"] [data-l="l0"] { --x0: 0px; --x1: 0px; --y0: -1.2px; --y1: 0.2px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="rows"] [data-l="l2"] { --x0: 0px; --x1: 0px; --y0: 1.2px; --y1: -0.2px; --sx0: 1; --sx1: 1; --sy0: 1; --sy1: 1; transform-origin: 12px 12px; animation: k-keys 420ms cubic-bezier(.3, .7, .4, 1); }
+:is(button, a):not(.row-item, .spinning):hover .icon[data-i="userCheck"] [data-l="badge"] > [pathLength] { animation: k-draw 450ms ease-out; }

@@ -276,7 +276,7 @@ function renderRow(event, { snoozed = false } = {}) {
   return `
     <div class="row-wrap">
     <button type="button" class="row-item${event.isUnread ? ' unread' : ''}" data-event="${esc(event.id)}" aria-label="${esc(label)}" aria-describedby="${esc(timeId)}" ${actionAttrs('open', event.id)}>
-      <span class="kind-badge tint-${tint}">${icon(symbol)}</span>
+      <span class="kind-badge tint-${tint}">${icon(symbol, '', { still: true })}</span>
       <span class="row-text">
         <span class="context">
           ${event.showsRepository ? `<span class="repo">${esc(event.repoName)}</span>` : ''}
@@ -570,7 +570,7 @@ function reviewRow(pull, { kind, label, time, flag = '', alert = false }) {
   const name = [pull.title, label, pull.author, where, flag].filter(Boolean).join('. ');
   // 제목이 잘리기 쉬워, 줄 어디에 마우스를 올려도 PR 제목이 보이게 한다.
   return `<div class="row-wrap"><button type="button" class="row-item" title="${esc(pull.title)}" aria-label="${esc(name)}" ${actionAttrs('openPullRequest', pull.repo, pull.number)}>
-      <span class="kind-badge tint-${tint}">${icon(symbol)}</span>
+      <span class="kind-badge tint-${tint}">${icon(symbol, '', { still: true })}</span>
       <span class="row-text">
         <span class="context"><span class="repo">${esc(pull.repo.split('/').pop())}</span><span class="target">#${pull.number}</span>
           <span class="spacer"></span><span class="time" data-time="${esc(time)}">${esc(relative(time))}</span></span>
