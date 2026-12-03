@@ -293,3 +293,34 @@ for (const density of ['compact', 'comfortable']) {
     assert.deepEqual(overlaps, []);
   });
 }
+
+test("'마지막으로 본 뒤' 줄은 글자가 커도 두 줄로 넘어가지 않는다", async (t) => {
+  const { app, window, errors } = await launch({ args: ['--demo'], env: isolatedEnv({ GITBELL_LANG: 'ko' }) });
+  t.after(() => app.close());
+  await window.waitForSelector('.since-bar');
+  const measure = () => window.evaluate(() => {
+    const bar = document.querySelector('.since-bar');
+    const shown = [...bar.querySelectorAll('.since-chip')].filter((chip) => !chip.hidden);
+    return {
+      title: bar.querySelector('.since-title').textContent,
+      chips: shown.length,
+      fits: bar.scrollWidth <= bar.clientWidth,
+      oneLine: new Set(shown.map((chip) => Math.round(chip.getBoundingClientRect().top))).size <= 1,
+    };
+  });
+  // 자리가 넉넉하면 긴 제목과 칩 네 개가 다 보인다.
+  assert.deepEqual(await measure(), { title: '마지막으로 본 뒤 새 소식 4개', chips: 4, fits: true, oneLine: true });
+  // macOS 글꼴처럼 글자가 넓으면 제목을 줄이고, 그래도 넘치면 칩을 숨겨 한 줄을 지킨다.
+  await window.evaluate(() => {
+    // 보안 정책(CSP)이 <style> 태그를 막아 adoptedStyleSheets로 넣는다.
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('.since-bar { font-size: 22px !important; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    render();
+  });
+  const wide = await measure();
+  assert.equal(wide.title, '새 소식 4개');
+  assert.ok(wide.fits && wide.oneLine, JSON.stringify(wide));
+  assert.ok(wide.chips < 4);
+  assert.deepEqual(errors, []);
+});

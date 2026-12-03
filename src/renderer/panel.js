@@ -201,7 +201,8 @@ function renderQuiet() {
 function renderSince() {
   const since = view.sinceLastSeen;
   if (!since) return '';
-  return `<div class="since-bar"><span class="since-title">${esc(format('%lld new since you last looked', since.count))}</span>
+  // 한 줄에 다 안 들어가면 fitSinceBar가 제목을 줄이고, 그래도 넘치면 수가 적은 칩부터 숨긴다(두 줄로 넘어가지 않게).
+  return `<div class="since-bar"><span class="since-title" data-short="${esc(format('%lld new', since.count))}">${esc(format('%lld new since you last looked', since.count))}</span>
     ${since.buckets.map((bucket) => `<button type="button" class="since-chip" ${actionAttrs('setQuery', { search: `type:${bucket.type} is:unread` })}>${esc(bucket.label)} <strong>${bucket.count}</strong></button>`).join('')}</div>`;
 }
 
@@ -861,6 +862,22 @@ function fitFilterChips() {
   if (row.scrollWidth > row.clientWidth) row.classList.add('compact');
 }
 
+/** '마지막으로 본 뒤' 줄이 한 줄을 넘치면 제목을 '새 소식 N개'로 줄이고, 그래도 넘치면 수가 적은 칩부터 숨긴다. */
+function fitSinceBar() {
+  const bar = document.querySelector('.since-bar');
+  if (!bar) return;
+  const overflows = () => bar.scrollWidth > bar.clientWidth;
+  if (!overflows()) return;
+  const title = bar.querySelector('.since-title');
+  title.textContent = title.dataset.short;
+  const chips = [...bar.querySelectorAll('.since-chip')]
+    .sort((a, b) => Number(a.querySelector('strong').textContent) - Number(b.querySelector('strong').textContent));
+  for (const chip of chips) {
+    if (!overflows()) break;
+    chip.hidden = true;
+  }
+}
+
 /** 화면 읽기 프로그램에 마지막으로 알린 상태. 같은 내용을 다시 그릴 때마다 되풀이해 알리지 않는다. */
 let announced = { problem: null, undo: null, search: '' };
 let searchAnnounceTimer = null;
@@ -919,6 +936,7 @@ function render() {
     wrapLabels(document.body);
     restoreListAnchor(anchor);
     fitFilterChips();
+    fitSinceBar();
   }
   if (view.showingSettings) wrapLabels(document.body);
   placeTokenField();

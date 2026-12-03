@@ -387,8 +387,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 .snoozed .section-header button { display: inline-flex; align-items: center; gap: 6px; }
 
 /* 마지막으로 본 뒤 쌓인 소식과 '여기까지 봤어요' 구분선 */
-.since-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 14px; font-size: 11px; border-top: 1px solid var(--border); }
-.since-title { color: var(--secondary); margin-right: 2px; }
+.since-bar { display: flex; align-items: center; gap: 6px; overflow: hidden; padding: 6px 14px; font-size: 11px; border-top: 1px solid var(--border); }
+.since-title { color: var(--secondary); margin-right: 2px; white-space: nowrap; }
 .since-chip { display: inline-flex; align-items: center; gap: 4px; height: var(--control-sm); padding: 0 8px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); font-weight: 500; white-space: nowrap; }
 .since-chip:hover { background: var(--hover); }
 .seen-divider { display: flex; align-items: center; gap: 8px; margin: 4px 14px; font-size: 10px; color: var(--accent-text); }

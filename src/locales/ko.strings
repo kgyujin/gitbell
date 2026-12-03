@@ -215,6 +215,7 @@
 "Pull requests" = "PR";
 "Mentions you" = "나를 언급함";
 "%lld new since you last looked" = "마지막으로 본 뒤 새 소식 %lld개";
+"%lld new" = "새 소식 %lld개";
 "You looked up to here" = "여기까지 봤어요";
 "Later" = "나중에";
 "Later (S)" = "나중에 (S)";
