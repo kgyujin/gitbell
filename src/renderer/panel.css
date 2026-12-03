@@ -396,6 +396,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 .compact .title { order: 2; flex: 1; min-width: 0; font-size: 12px; display: block; white-space: nowrap; text-overflow: ellipsis; }
 .compact .time { order: 3; color: var(--secondary); font-size: 11px; }
 .compact .row-actions { bottom: 50%; transform: translateY(50%); }
+/* 한 줄이라 단추가 시간 위에 겹친다. 마우스를 올리면 시간을 감추고 단추 자리만큼 제목을 줄인다. */
+.compact .row-wrap:hover .time, .compact .row-wrap:has(.row-actions:focus-within) .time { display: none; }
+.compact .row-wrap:hover .row-item, .compact .row-wrap:has(.row-actions:focus-within) .row-item { padding-right: 56px; }
 
 .empty {
   /* 보통은 220px, 화면이 작으면 줄어든다(아래 띠·바닥 줄이 밀려나지 않게). */

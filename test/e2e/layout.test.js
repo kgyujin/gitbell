@@ -197,3 +197,43 @@ test('배치 검사가 실제로 잡아낸다(일부러 깨뜨린 화면)', asyn
   assert.ok(wrapped.overflow.some((line) => line.includes('두 줄로 감김')), '줄바꿈을 잡는다');
   assert.equal(broken.misaligned.length > 0, true, '아이콘·글자 어긋남을 잡는다');
 });
+
+// 줄에 마우스를 올리면 '나중에'·'읽음 표시' 단추가 나온다. 단추가 보이는 시간·제목 글자 위에 겹치면 안 된다
+// (촘촘하게 보기는 한 줄이라 단추가 시간 위에 겹쳐, 단추를 누르려 하면 뒤의 시간이 비쳐 보였다).
+for (const density of ['compact', 'comfortable']) {
+  test(`줄 단추가 시간·제목과 겹치지 않는다: ${density}`, async (t) => {
+    const { app, window } = await launch({ args: ['--demo'], env: isolatedEnv({ GITBELL_LANG: 'ko' }) });
+    t.after(() => app.close());
+    await window.waitForSelector('.row-item');
+    await window.evaluate((value) => window.gitbell.action('setOptions', { density: value }), density);
+    await window.waitForFunction((value) => document.body.classList.contains('compact') === (value === 'compact'), density);
+    const rows = window.locator('.list .row-wrap:has(.row-actions)');
+    const count = Math.min(await rows.count(), 4);
+    assert.ok(count >= 2, `단추가 있는 줄 ${count}개`);
+    const overlaps = [];
+    for (let index = 0; index < count; index += 1) {
+      const row = rows.nth(index);
+      await row.hover();
+      await row.locator('.row-action').last().hover();
+      overlaps.push(...await row.evaluate((wrap) => {
+        const actions = wrap.querySelector('.row-actions').getBoundingClientRect();
+        const found = [];
+        for (const element of wrap.querySelectorAll('.time, .title')) {
+          const style = getComputedStyle(element);
+          if (style.display === 'none' || style.visibility === 'hidden') continue;
+          // 글자가 실제로 그려진 곳(줄임표로 잘린 제목은 상자 안쪽)만 본다.
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          for (const line of range.getClientRects()) {
+            const right = Math.min(line.right, element.getBoundingClientRect().right);
+            const crosses = right > actions.left + 0.5 && line.left < actions.right - 0.5
+              && line.bottom > actions.top + 0.5 && line.top < actions.bottom - 0.5;
+            if (crosses) found.push(`${element.className} "${element.textContent.trim().slice(0, 20)}"`);
+          }
+        }
+        return found;
+      }));
+    }
+    assert.deepEqual(overlaps, []);
+  });
+}
