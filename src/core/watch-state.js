@@ -55,7 +55,7 @@ const DEFAULT_CONFIG = Object.freeze({
  */
 /**
  * reviewRequests: 저장소별로 지금 내 리뷰를 기다리는 PR(Attention.mergeReviewRequests).
- * snoozed: '나중에' 미룬 항목 { id: {until, wake} }. until: 다시 보일 시각(ISO, 없으면 새 활동이 생길 때까지).
+ * snoozed: '나중에' 미룬 항목 { id: {until} }. until: 다시 보일 시각(ISO, null이면 같은 PR·이슈에 새 활동이 생길 때까지).
  * lastSeenAt: 패널을 마지막으로 닫은 시각('마지막으로 본 뒤' 요약). digestAt: 하루 요약 알림을 마지막으로 보낸 시각.
  * missedWhileQuiet: 알림을 쉬는 동안 알리지 않은 항목 id(다시 시작할 때 요약 알림 하나로 알린다).
  */
@@ -178,8 +178,10 @@ function trim(state, limit) {
   if (excess <= 0) return;
   const keep = state.history.map(() => true);
   // 아직 기다리는 리뷰 요청은 읽었어도 남긴다('나를 기다리는 일'에서 빠지지 않게).
-  const pending = (event) => event.kind === 'reviewRequested'
-    && (state.reviewRequests && state.reviewRequests[event.repo] || []).some((request) => request.number === event.number);
+  // 미뤄 둔 항목도 남긴다(다시 알릴 항목이 사라지지 않게).
+  const pending = (event) => (event.kind === 'reviewRequested'
+    && (state.reviewRequests && state.reviewRequests[event.repo] || []).some((request) => request.number === event.number))
+    || Boolean(state.snoozed && state.snoozed[event.id]);
   for (let index = state.history.length - 1; index >= 0 && excess > 0; index -= 1) {
     if (!state.history[index].isUnread && !pending(state.history[index])) { keep[index] = false; excess -= 1; }
   }

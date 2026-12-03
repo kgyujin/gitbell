@@ -104,7 +104,7 @@ test('AppModel: 토큰이 없으면 연결 안내를 보인다', async () => {
   const view = model.viewModel();
   assert.equal(view.showsOnboarding, true);
   assert.equal(view.account.text, 'Not connected');
-  assert.deepEqual(model.trayState(), { unread: 0, showsCount: true, hasProblem: true });
+  assert.deepEqual(model.trayState(), { unread: 0, showsCount: true, paused: false, hasProblem: true });
 });
 
 test('AppModel: 첫 확인은 조용히, 다음 확인의 새 활동은 알림·안 읽음', async () => {
@@ -120,7 +120,7 @@ test('AppModel: 첫 확인은 조용히, 다음 확인의 새 활동은 알림·
   assert.equal(notified.length, 1);
   assert.deepEqual(notified[0].events.map((e) => e.actor), ['bob']);
   assert.equal(model.viewModel().unreadCount, 1);
-  assert.deepEqual(model.trayState(), { unread: 1, showsCount: true, hasProblem: false });
+  assert.deepEqual(model.trayState(), { unread: 1, showsCount: true, paused: false, hasProblem: false });
 });
 
 test('AppModel: 알림 설정과 숨긴 저장소를 지킨다', async () => {
@@ -247,14 +247,14 @@ test('AppModel: 새 버전은 시스템 알림으로 한 번만 알린다', asyn
 
 test('AppModel: 알림을 꺼 두면 새 버전은 띠로만 알린다', async () => {
   const { model, notified, saved } = harness({
-    savedSettings: { notificationPrefs: { isEnabled: false } },
+    savedSettings: { notificationPrefs: { isEnabled: false } }, // 예전 설정 모양도 '끄기'로 읽는다
   });
   await model.checkForUpdate();
   assert.equal(notified.length, 0);
   assert.equal(model.viewModel().availableUpdate, '0.5.0');
   assert.equal(saved.settings.notifiedUpdate ?? null, null, '알리지 않았으니 알린 것으로 기록하지 않는다');
   // 알림을 다시 켜면 다음 확인 때 그 버전을 알린다.
-  model.setNotificationPrefs({ isEnabled: true });
+  model.setNotificationPrefs({ level: 'all' });
   await model.checkForUpdate();
   assert.deepEqual(notified, [{ update: '0.5.0', sound: true }]);
   assert.equal(normalizeSettings({ notifiedUpdate: 3 }).notifiedUpdate, null, '망가진 값은 버린다');

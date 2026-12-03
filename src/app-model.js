@@ -6,6 +6,8 @@ const WatchState = require('./core/watch-state');
 const Query = require('./core/activity-query');
 const Prefs = require('./core/preferences');
 const Poller = require('./core/poller');
+const Attention = require('./core/attention');
+const Snooze = require('./core/snooze');
 const { activityStats, heatmap, heatmapStart } = require('./core/activity-stats');
 const { backfillDaily, mergeBackfill } = require('./core/backfill');
 const { categoryOf, repoName, EventKind } = require('./core/models');
@@ -15,6 +17,12 @@ const KINDS = Object.values(EventKind);
 const { isBot } = require('./core/event-builder');
 
 const REFRESH_CHOICES = [1, 2, 5, 10, 15];
+/** 패널을 열고 닫는 전역 단축키 기본값(Electron accelerator). 빈 문자열이면 쓰지 않는다. */
+const DEFAULT_SHORTCUT = 'CommandOrControl+Shift+G';
+/** 저장할 수 있는 보기 수. */
+const MAX_VIEWS = 8;
+/** 알림을 쉬는 동안 기억해 두는 항목 수(기록 크기와 같다). */
+const MAX_MISSED = 150;
 /** 활동 차트 막대가 보이는 기간(일). */
 const CHART_DAYS = 7;
 /** 활동 잔디가 보이는 기간(주). 패널 폭(420px)에서 칸이 잘 보이는 6개월. */
@@ -46,7 +54,41 @@ function defaultSettings() {
     query: { category: null, repo: null, unreadOnly: false, mineOnly: false, sort: Query.SortMode.newest },
     /** 시스템 알림으로 이미 알린 새 버전. 같은 버전은 한 번만 알린다. */
     notifiedUpdate: null,
+    /** 목록 밀도: 'comfortable'(넉넉하게) | 'compact'(촘촘하게). */
+    density: 'comfortable',
+    /** 트레이 숫자가 세는 것: 'all'(모든 안 읽음) | 'needsMe'(나를 기다리는 일). */
+    badgeCount: 'all',
+    globalShortcut: DEFAULT_SHORTCUT,
+    /** '나를 기다리는 일' 칸을 접었는지. */
+    pinnedCollapsed: false,
+    /** 저장한 보기 [{id, name, query: {category, repo, unreadOnly, mineOnly}, search}]. */
+    savedViews: [],
   };
+}
+
+/** 보기에 저장하는 필터(정렬은 보기와 상관없이 사용자가 고른 대로 둔다). */
+function normalizeFilter(value) {
+  const query = value && typeof value === 'object' ? value : {};
+  return {
+    category: ['pullRequests', 'reviews', 'commits'].includes(query.category) ? query.category : null,
+    repo: typeof query.repo === 'string' ? query.repo : null,
+    unreadOnly: query.unreadOnly === true,
+    mineOnly: query.mineOnly === true,
+  };
+}
+
+function normalizeViews(views) {
+  if (!Array.isArray(views)) return [];
+  return views.filter((view) => view && typeof view.id === 'string' && typeof view.name === 'string' && view.name.trim())
+    .slice(0, MAX_VIEWS)
+    .map((view) => ({ id: view.id, name: view.name.trim().slice(0, 40), query: normalizeFilter(view.query),
+      search: typeof view.search === 'string' ? view.search.slice(0, 200) : '' }));
+}
+
+/** 단축키로 쓸 수 있는 모양인지만 가볍게 본다(실제 등록은 main이 하고, 실패하면 알린다). */
+function normalizeShortcut(value) {
+  if (value === '') return '';
+  return typeof value === 'string' && /^[A-Za-z0-9+]{1,60}$/.test(value) && value.includes('+') ? value : DEFAULT_SHORTCUT;
 }
 
 /** 저장된 설정을 읽되, 없거나 모양이 다른 값은 기본값으로 채운다. */
@@ -69,6 +111,11 @@ function normalizeSettings(saved) {
       sort: oneOf(query.sort, Object.values(Query.SortMode), Query.SortMode.newest),
     },
     notifiedUpdate: typeof value.notifiedUpdate === 'string' ? value.notifiedUpdate : null,
+    density: oneOf(value.density, ['comfortable', 'compact'], defaults.density),
+    badgeCount: oneOf(value.badgeCount, ['all', 'needsMe'], defaults.badgeCount),
+    globalShortcut: normalizeShortcut(value.globalShortcut),
+    pinnedCollapsed: value.pinnedCollapsed === true,
+    savedViews: normalizeViews(value.savedViews),
   };
 }
 
@@ -80,6 +127,7 @@ class AppModel {
    * @param {(token: string) => {get(path: string): Promise<any>}} deps.createAPI
    * @param {{post(events: object[], playsSound: boolean): void, postTest(playsSound: boolean): void,
    *   postUpdate(version: string, playsSound: boolean): void,
+   *   postSummary?(summary: {title: string, body: string}, playsSound: boolean): void,
    *   dismiss?(ids: string[], includeSummaries: boolean): void}} deps.notifier
    * @param {{openURL(url: string): void, copyText(text: string): void, getLaunchAtLogin(): boolean,
    *          setLaunchAtLogin(on: boolean): void, openNotificationSettings(): void, quit(): void}} deps.system
@@ -293,6 +341,15 @@ class AppModel {
       // GitHub에서 읽은 PR·이슈의 활동은 GitBell에서도 읽음으로 바꾼다(알림 센터의 알림도 지운다).
       const readOnGitHub = WatchState.applyGitHubReads(this.state, result.newEvents.map((event) => event.id));
       if (readOnGitHub.length && this.deps.notifier.dismiss) this.deps.notifier.dismiss(readOnGitHub, false);
+      // 미뤄 둔 항목 중 때가 됐거나 같은 PR에 새 활동이 생긴 것을 다시 안 읽음으로 돌린다.
+      const woke = Snooze.wake(this.state, result.newEvents, this.deps.now());
+      // 확인 사이에 GitHub에서 이미 읽은 새 활동은 알리지 않는다.
+      const stillUnread = this.unreadIds();
+      const toNotify = Prefs.eventsToNotify(result.newEvents.filter((event) => stillUnread.has(event.id)),
+        this.settings.notificationPrefs, this.settings.display, this.state.me);
+      // 정한 때가 되어 돌아온 항목은 알림 범위와 상관없이 알린다(사용자가 직접 부탁한 알림이다).
+      this.notify([...toNotify, ...woke.byTime.filter((event) => Prefs.shows(this.settings.display, event))]);
+      this.maybeDigest();
       this.saveCheckedState();
       // 기록이 넘쳐 목록에서 빠진 안 읽은 항목의 알림은 알림 센터에서도 지운다(누를 곳이 없는 알림이 남지 않게).
       const kept = new Set(this.state.history.map((e) => e.id));
@@ -300,11 +357,6 @@ class AppModel {
       if (dropped.length && this.deps.notifier.dismiss) this.deps.notifier.dismiss(dropped, false);
       if (result.failedRepos.length) this.problem = { type: 'partial', repos: result.failedRepos };
       else this.problem = result.notificationsUnavailable ? { type: 'limited' } : null;
-      // 확인 사이에 GitHub에서 이미 읽은 새 활동은 알리지 않는다.
-      const stillUnread = this.unreadIds();
-      const toNotify = Prefs.eventsToNotify(result.newEvents.filter((event) => stillUnread.has(event.id)),
-        this.settings.notificationPrefs, this.settings.display, this.state.me);
-      if (toNotify.length) this.deps.notifier.post(toNotify, this.settings.notificationPrefs.playsSound);
       this.maybeBackfill(api);
     } catch (error) {
       if (account !== this.accountGeneration) return;
@@ -323,6 +375,53 @@ class AppModel {
       else if (error && error.kind === 'http') this.problem = { type: 'network', detail: `HTTP ${error.status} ${error.message}`.trim() };
       else this.problem = { type: 'network', detail: this.networkDetail(error) };
     }
+  }
+
+  /**
+   * 새 항목을 알린다. 알림을 쉬는 동안(잠시 끄기·알림 받을 시간 밖)에는 모아 두었다가,
+   * 다시 알릴 수 있게 되면 '쉬는 동안 놓친 소식' 요약 알림 하나로 알린다(그사이 읽은 항목은 뺀다).
+   * 상태(missedWhileQuiet)는 부른 쪽이 저장한다.
+   */
+  notify(events) {
+    const prefs = this.settings.notificationPrefs;
+    const reason = Prefs.quietReason(prefs, this.deps.now());
+    if (reason) {
+      const urgent = events.filter((event) => Prefs.bypassesQuiet(prefs, reason, event));
+      if (urgent.length) this.deps.notifier.post(urgent, prefs.playsSound);
+      const held = events.filter((event) => !urgent.includes(event)).map((event) => event.id);
+      if (held.length) this.state.missedWhileQuiet = [...new Set([...this.state.missedWhileQuiet, ...held])].slice(-MAX_MISSED);
+      return;
+    }
+    if (this.state.missedWhileQuiet.length) {
+      const missed = new Set(this.state.missedWhileQuiet);
+      this.state.missedWhileQuiet = [];
+      const pending = [...this.waitingCandidates().filter((event) => event.isUnread && missed.has(event.id)),
+        ...events.filter((event) => !missed.has(event.id))];
+      if (pending.length && this.deps.notifier.postSummary) {
+        this.deps.notifier.postSummary({
+          title: this.l10n.format('%lld updates while notifications were off', pending.length),
+          body: this.l10n.summaryLine(Query.summarize(pending)),
+        }, prefs.playsSound);
+        return;
+      }
+    }
+    if (events.length) this.deps.notifier.post(events, prefs.playsSound);
+  }
+
+  /** 하루 한 번, 정한 시각이 지나면 안 읽은 소식을 요약해 알린다. 잠시 꺼 둔 동안에는 미룬다. 상태는 부른 쪽이 저장한다. */
+  maybeDigest() {
+    const prefs = this.settings.notificationPrefs;
+    const now = this.deps.now();
+    if (Prefs.quietReason(prefs, now) === 'paused') return;
+    const { due, mark } = Prefs.digestDue(prefs, this.state.digestAt, now);
+    if (!mark) return;
+    this.state.digestAt = mark;
+    const unread = this.waitingCandidates().filter((event) => event.isUnread);
+    if (!due || unread.length === 0 || !this.deps.notifier.postSummary) return;
+    this.deps.notifier.postSummary({
+      title: this.l10n.format('%lld unread updates', unread.length),
+      body: this.l10n.summaryLine(Query.summarize(unread)),
+    }, prefs.playsSound);
   }
 
   /**
@@ -347,8 +446,25 @@ class AppModel {
 
   // MARK: 목록
 
+  /** 목록에 보이는 항목: 숨긴 저장소·봇과 미뤄 둔 항목을 뺀다. */
   visibleHistory() {
-    return Prefs.visible(this.settings.display, this.state.history);
+    return Prefs.visible(this.settings.display, this.state.history).filter((event) => !this.state.snoozed[event.id]);
+  }
+
+  /** 요약·'나를 기다리는 일'이 보는 항목(필터와 상관없이 보이는 항목 전체). */
+  waitingCandidates() {
+    return this.visibleHistory();
+  }
+
+  /** 아래 목록에 그릴 항목: 펼친 '나를 기다리는 일'에 있는 항목은 빼 두 번 보이지 않게 한다. */
+  listedHistory(waiting = this.waitingOnMe()) {
+    const pinned = new Set(this.settings.pinnedCollapsed ? [] : waiting.map((event) => event.id));
+    return this.visibleHistory().filter((event) => !pinned.has(event.id));
+  }
+
+  /** 맨 위 '나를 기다리는 일'. 목록 필터를 따른다. */
+  waitingOnMe() {
+    return Query.filter(this.effectiveQuery(), Attention.waitingOnMe(this.visibleHistory(), this.state));
   }
 
   effectiveQuery() {
@@ -365,6 +481,12 @@ class AppModel {
 
   get unreadCount() {
     return Prefs.visibleUnreadCount(this.state, this.settings.display);
+  }
+
+  /** 트레이 숫자: 고른 대로 모든 안 읽음 또는 나를 기다리는 일(필터와 상관없이). */
+  get badgeNumber() {
+    if (this.settings.badgeCount !== 'needsMe') return this.unreadCount;
+    return Attention.waitingOnMe(this.visibleHistory(), this.state).length;
   }
 
   setQuery(patch) {
@@ -498,7 +620,7 @@ class AppModel {
 
   /** 화면의 묶음 하나(날짜·저장소·안 읽음)를 읽음으로 바꾼다. */
   markSectionRead(sectionId) {
-    const section = Query.sections(this.effectiveQuery(), this.visibleHistory())
+    const section = Query.sections(this.effectiveQuery(), this.listedHistory())
       .find((candidate) => Query.sectionID(candidate.key) === sectionId);
     if (section) this.markEventsRead(section.events);
   }
@@ -566,6 +688,97 @@ class AppModel {
     WatchState.markUnread(this.state, id);
     this.saveState();
     this.emit();
+  }
+
+  /** 항목을 '나중에'로 미룬다. choice: 'hour' | 'evening' | 'tomorrow' | 'activity'. */
+  snooze(id, choice) {
+    const before = this.unreadIds();
+    if (!Snooze.snooze(this.state, id, choice, this.deps.now())) return;
+    this.saveState();
+    this.emit();
+    // 미룬 항목의 알림은 알림 센터에서 지운다(GitHub 알림은 그대로 둔다: 다시 돌아올 항목이다).
+    if (before.has(id) && this.deps.notifier.dismiss) this.deps.notifier.dismiss([id], this.unreadCount === 0);
+  }
+
+  unsnooze(id) {
+    Snooze.unsnooze(this.state, id);
+    this.saveState();
+    this.emit();
+  }
+
+  /** 알림을 잠시 끈다. choice: 'hour' | 'evening' | 'tomorrow', null이면 다시 켠다. */
+  pauseNotifications(choice) {
+    const until = choice ? Snooze.snoozeUntil(choice, this.deps.now()) : null;
+    if (choice && !until) return;
+    this.setNotificationPrefs({ pausedUntil: until });
+    // 다시 켜면 쉬는 동안 놓친 소식을 바로 알린다(다음 확인을 기다리지 않는다).
+    if (!until) {
+      this.notify([]);
+      this.saveState();
+    }
+  }
+
+  /** 저장소 하나의 알림 범위를 정한다. level이 null이면 전체 설정을 따른다. */
+  setRepoLevel(repo, level) {
+    const repoLevels = { ...this.settings.notificationPrefs.repoLevels };
+    if (level == null) delete repoLevels[repo];
+    else repoLevels[repo] = level;
+    this.setNotificationPrefs({ repoLevels });
+  }
+
+  /** 지금 거른 상태를 이름 붙여 저장한다. */
+  saveView(name) {
+    const trimmed = String(name || '').trim();
+    if (!trimmed || this.settings.savedViews.length >= MAX_VIEWS) return;
+    const id = `v${Date.parse(this.deps.now()).toString(36)}${this.settings.savedViews.length}`;
+    this.settings.savedViews = normalizeViews([...this.settings.savedViews,
+      { id, name: trimmed, query: normalizeFilter(this.settings.query), search: this.search.trim() }]);
+    this.saveSettings();
+    this.emit();
+  }
+
+  /** 저장한 보기를 연다. 이미 그 보기면 필터를 지운다(탭처럼 눌러 켜고 끈다). */
+  applyView(id) {
+    const view = this.settings.savedViews.find((candidate) => candidate.id === id);
+    if (!view) return;
+    if (this.isActiveView(view)) return this.resetFilters();
+    this.settings.query = { ...this.settings.query, ...view.query };
+    this.search = view.search;
+    this.showingSearch = view.search !== '';
+    this.saveSettings();
+    this.emit();
+  }
+
+  deleteView(id) {
+    this.settings.savedViews = this.settings.savedViews.filter((view) => view.id !== id);
+    this.saveSettings();
+    this.emit();
+  }
+
+  isActiveView(view) {
+    const current = normalizeFilter(this.settings.query);
+    return Object.keys(current).every((key) => current[key] === view.query[key]) && this.search.trim() === view.search;
+  }
+
+  /** 목록·트레이 표시 설정(밀도, 트레이 숫자, 전역 단축키, '나를 기다리는 일' 접기). */
+  setOptions(patch) {
+    const allowed = ['density', 'badgeCount', 'globalShortcut', 'pinnedCollapsed'];
+    const picked = Object.fromEntries(Object.entries(patch || {}).filter(([key]) => allowed.includes(key)));
+    this.settings = normalizeSettings({ ...this.settings, ...picked });
+    this.saveSettings();
+    this.emit();
+  }
+
+  /** 패널을 열었다: 지난번에 닫은 시각을 '마지막으로 본 때'로 잡는다. */
+  panelShown() {
+    this.seenBefore = this.state.lastSeenAt;
+    this.emit();
+  }
+
+  /** 패널을 닫았다: 다음에 열 때 그사이 쌓인 소식을 요약해 보이게 시각을 남긴다. */
+  panelHidden() {
+    this.state.lastSeenAt = this.deps.now();
+    this.saveState();
   }
 
   copyLink(id) {
@@ -677,7 +890,7 @@ class AppModel {
   notifyUpdate() {
     const version = this.availableUpdate;
     const prefs = this.settings.notificationPrefs;
-    if (!version || version === this.settings.notifiedUpdate || !prefs.isEnabled) return;
+    if (!version || version === this.settings.notifiedUpdate || prefs.level === 'off') return;
     this.deps.notifier.postUpdate(version, prefs.playsSound);
     // 실제로 알린 뒤에만 '알림'으로 기록한다. 알림을 꺼 둔 동안 나온 버전은 다시 켜면 다음 확인 때 알린다.
     this.settings.notifiedUpdate = version;
@@ -780,8 +993,9 @@ class AppModel {
   /** 트레이 아이콘에 필요한 값. */
   trayState() {
     return {
-      unread: this.unreadCount,
+      unread: this.badgeNumber,
       showsCount: this.settings.showsCountInTray,
+      paused: Prefs.quietReason(this.settings.notificationPrefs, this.deps.now()) === 'paused',
       hasProblem: this.problem != null && (this.problem.type === 'noToken' || this.problem.type === 'unauthorized'),
     };
   }
@@ -800,6 +1014,37 @@ class AppModel {
     }
   }
 
+  /** 목록 한 줄에 그릴 값. */
+  eventView(event, { showsRepository = true } = {}) {
+    const { l10n } = this;
+    return {
+      id: event.id,
+      repo: event.repo,
+      repoName: repoName(event.repo),
+      showsRepository,
+      kind: event.kind,
+      category: categoryOf(event.kind),
+      time: event.time,
+      target: l10n.target(event),
+      title: l10n.title(event),
+      kindLabel: l10n.kindLabel(event),
+      actor: event.actor ? l10n.displayName(event.actor) : '',
+      isBot: isBot(event.actor),
+      avatar: event.actorAvatarURL,
+      isUnread: event.isUnread,
+      mentionsMe: event.mentionsMe === true,
+      /** PR·이슈 항목인지('새 활동이 생기면 다시 알림'을 고를 수 있다). */
+      threadable: event.number != null,
+    };
+  }
+
+  /** 시각을 '오늘 18:00', '내일 09:00', '11월 30일 09:00'처럼. */
+  whenText(iso) {
+    const { l10n } = this;
+    const day = l10n.dayTitle(iso);
+    return `${day} ${l10n.clock(iso)}`;
+  }
+
   /** 화면(renderer)이 그대로 그리는 값. 문구는 여기서 만들고, 상대 시간만 화면이 만든다. */
   viewModel() {
     const { l10n } = this;
@@ -807,6 +1052,13 @@ class AppModel {
     const visible = this.visibleHistory();
     const filtered = Query.filter(query, visible);
     const groupedByRepo = query.sort === Query.SortMode.byRepository;
+    const prefs = this.settings.notificationPrefs;
+    const now = this.deps.now();
+    const waiting = this.waitingOnMe();
+    const listed = this.listedHistory(waiting);
+    const seenBefore = this.seenBefore || null;
+    const sinceSeen = seenBefore ? visible.filter((event) => event.isUnread && Date.parse(event.time) > Date.parse(seenBefore)) : [];
+    const quiet = Prefs.quietReason(prefs, now);
     const isExpired = this.tokenSource != null && this.problem != null && this.problem.type === 'unauthorized';
     const isConnected = this.tokenSource != null && !isExpired;
     const login = this.state.me ? ` · @${this.state.me}` : '';
@@ -848,7 +1100,32 @@ class AppModel {
       isFiltering: Query.isFiltering(query),
       repositoryTitle: query.repo ? repoName(query.repo) : l10n.t('All repositories'),
       sortTitle: l10n.sortLabel(query.sort),
-      sections: Query.sections(query, visible).map((section) => ({
+      /** 맨 위 '나를 기다리는 일'. */
+      waiting: { count: waiting.length, collapsed: this.settings.pinnedCollapsed, events: waiting.map((event) => this.eventView(event)) },
+      /** '나중에'로 미뤄 둔 항목. */
+      snoozed: Object.entries(this.state.snoozed)
+        .map(([id, entry]) => ({ event: this.findEvent(id), entry }))
+        .filter(({ event }) => event && Prefs.shows(this.settings.display, event))
+        .sort((a, b) => Date.parse(b.event.time) - Date.parse(a.event.time))
+        .map(({ event, entry }) => ({ ...this.eventView(event),
+          untilText: entry.until ? this.whenText(entry.until) : l10n.t('When there is new activity') })),
+      /** 패널을 마지막으로 닫은 뒤 쌓인 안 읽은 소식. */
+      sinceLastSeen: sinceSeen.length ? {
+        count: sinceSeen.length,
+        buckets: Query.summarize(sinceSeen).map((bucket) => ({ ...bucket, label: l10n.summaryLabel(bucket.type) })),
+      } : null,
+      /** 목록의 '여기까지 봤어요' 구분선 기준(최신순일 때만 그린다). */
+      lastSeenAt: seenBefore,
+      /** 알림을 쉬는 중이면 패널 위에 띠로 알린다. */
+      quiet: quiet === 'paused' ? { reason: quiet, text: l10n.format('Notifications paused until %@', this.whenText(prefs.pausedUntil)) }
+        : quiet === 'hours' ? { reason: quiet, text: l10n.t('Outside notification hours. New activity is still listed.') } : null,
+      savedViews: this.settings.savedViews.map((view) => ({
+        id: view.id, name: view.name, active: this.isActiveView(view),
+        unreadCount: Query.filter({ ...query, ...view.query, search: view.search }, visible).filter((event) => event.isUnread).length,
+      })),
+      canSaveView: Query.isFiltering(query) && this.settings.savedViews.length < MAX_VIEWS
+        && !this.settings.savedViews.some((view) => this.isActiveView(view)),
+      sections: Query.sections(query, listed).map((section) => ({
         id: Query.sectionID(section.key),
         title: l10n.sectionTitle(section.key),
         repo: section.key.repo || null,
@@ -856,22 +1133,7 @@ class AppModel {
         type: section.key.type,
         count: section.events.length,
         unreadCount: section.events.filter((event) => event.isUnread).length,
-        events: section.events.map((event) => ({
-          id: event.id,
-          repo: event.repo,
-          repoName: repoName(event.repo),
-          showsRepository: !groupedByRepo,
-          kind: event.kind,
-          category: categoryOf(event.kind),
-          time: event.time,
-          target: l10n.target(event),
-          title: l10n.title(event),
-          kindLabel: l10n.kindLabel(event),
-          actor: event.actor ? l10n.displayName(event.actor) : '',
-          isBot: isBot(event.actor),
-          avatar: event.actorAvatarURL,
-          isUnread: event.isUnread,
-        })),
+        events: section.events.map((event) => this.eventView(event, { showsRepository: !groupedByRepo })),
       })),
       repositories: Query.repositorySummaries(visible),
       checkedText: this.state.lastChecked
@@ -893,7 +1155,13 @@ class AppModel {
         refreshChoices: REFRESH_CHOICES,
         includeOwnActivity: this.settings.includeOwnActivity,
         showsCountInTray: this.settings.showsCountInTray,
-        notificationPrefs: this.settings.notificationPrefs,
+        notificationPrefs: prefs,
+        density: this.settings.density,
+        badgeCount: this.settings.badgeCount,
+        globalShortcut: this.settings.globalShortcut,
+        /** main이 단축키를 등록하지 못했으면(다른 앱이 이미 씀) 설정에 알린다. */
+        shortcutFailed: Boolean(this.shortcutFailed),
+        repoLevels: Object.entries(prefs.repoLevels).map(([repo, level]) => ({ repo, name: repoName(repo), level })),
         hidesBots: this.settings.display.hidesBots,
         hiddenRepositories: this.settings.display.hiddenRepositories,
         launchAtLogin: this.launchAtLogin(),
@@ -908,4 +1176,4 @@ class AppModel {
   }
 }
 
-module.exports = { AppModel, defaultSettings, normalizeSettings, REFRESH_CHOICES, URLS };
+module.exports = { AppModel, defaultSettings, normalizeSettings, REFRESH_CHOICES, URLS, DEFAULT_SHORTCUT };

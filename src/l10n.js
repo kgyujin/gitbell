@@ -35,6 +35,8 @@ const SINGULAR = Object.freeze({
   'Marked %lld items as read': 'Marked %lld item as read',
   '%lld activities': '%lld activity',
   '%lld active days': '%lld active day',
+  '%lld updates while notifications were off': '%lld update while notifications were off',
+  '%lld unread updates': '%lld unread update',
 });
 
 /** %lld 자리에 들어갈 값이 1이고 번역이 없으면(영어) 단수형 키를 고른다. */
@@ -79,6 +81,7 @@ function createL10n({ korean, strings = korean ? loadKoreanStrings() : new Map()
       case 'prOpened': return t('Opened');
       case 'prMerged': return t('Merged');
       case 'prClosed': return t('Closed');
+      case 'reviewRequested': return t('Review requested');
       case 'reviewApproved': return t('Approved');
       case 'reviewChangesRequested': return t('Changes requested');
       case 'reviewCommented': return t('Reviewed');
@@ -119,6 +122,14 @@ function createL10n({ korean, strings = korean ? loadKoreanStrings() : new Map()
     commits: 'Pushes, force pushes and new branches',
   }[group]);
 
+  /** 요약 묶음 이름(Query.summarize의 type). */
+  const summaryLabel = (type) => t({
+    request: 'Review requests', review: 'Reviews', comment: 'Comments', merge: 'Merges', pr: 'Pull requests', commit: 'Commits',
+  }[type]);
+
+  /** '리뷰 요청 2 · 승인 1 · 댓글 6'처럼 요약 묶음을 한 줄로. */
+  const summaryLine = (buckets) => buckets.map((bucket) => `${summaryLabel(bucket.type)} ${bucket.count}`).join(' · ');
+
   const sortLabel = (sort) => t({ newest: 'Newest', byRepository: 'By repository', unreadFirst: 'Unread first' }[sort]);
 
   function dayTitle(iso) {
@@ -144,7 +155,7 @@ function createL10n({ korean, strings = korean ? loadKoreanStrings() : new Map()
 
   return {
     korean, locale, t, format, kindLabel, target, displayName, headline, title,
-    categoryLabel, groupLabel, groupDetail, sortLabel, dayTitle, sectionTitle, clock,
+    categoryLabel, groupLabel, groupDetail, sortLabel, dayTitle, sectionTitle, clock, summaryLabel, summaryLine,
   };
 }
 

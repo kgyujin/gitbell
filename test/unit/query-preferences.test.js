@@ -120,8 +120,9 @@ test('Prefs: 알림 묶음과 전체 스위치', () => {
   prefs.groups = prefs.groups.filter((g) => g !== 'commits');
   assert.equal(Prefs.allows(prefs, push), false);
   assert.equal(Prefs.allows(prefs, review), true);
-  prefs.isEnabled = false;
-  assert.equal(Prefs.allows(prefs, review), false, '전체 끄기가 우선한다');
+  prefs.level = 'off';
+  prefs.repoLevels = { 'acme/web': 'all' };
+  assert.equal(Prefs.allows(prefs, review), false, '전체 끄기가 저장소 설정보다 우선한다');
 });
 
 test('Prefs: 숨긴 저장소와 봇', () => {
@@ -160,7 +161,10 @@ test('Prefs: 저장했다 읽어도 같고, 모르는 값은 기본값으로 채
   const old = Prefs.notificationPreferences({ isEnabled: true, playsSound: false, groups: ['reviews', 'unknown'] });
   assert.equal(old.playsSound, false);
   assert.deepEqual(old.groups, ['reviews']);
-  assert.equal(old.onlyMyPullRequests, false);
+  assert.equal(old.level, 'all');
+  assert.equal(Prefs.notificationPreferences({ isEnabled: false, onlyMyPullRequests: true }).level, 'off', '예전 전체 끄기');
+  assert.equal(Prefs.notificationPreferences({ onlyMyPullRequests: true }).level, 'related', '예전 내 PR 소식만');
+  assert.deepEqual(Prefs.notificationPreferences({ repoLevels: { 'a/b': 'off', 'c/d': 'loud', nope: 'all' } }).repoLevels, { 'a/b': 'off' });
   assert.deepEqual(Prefs.notificationPreferences('garbage'), Prefs.notificationPreferences());
 });
 
@@ -217,8 +221,8 @@ test('내 PR: 필터는 내 PR에서 다른 사람이 한 활동만 남긴다', 
   assert.deepEqual(Query.filter(q({ mineOnly: true }), list), [], '내 이름을 모르면 아무것도 고르지 않는다');
 });
 
-test('내 PR: 알림도 내 PR 소식만', () => {
-  const prefs = { ...Prefs.notificationPreferences(), onlyMyPullRequests: true };
+test('내 PR: 나와 관련된 것만 알리면 내 PR 소식만', () => {
+  const prefs = { ...Prefs.notificationPreferences(), level: 'related' };
   const notified = Prefs.eventsToNotify(reviewEvents(), prefs, Prefs.displayPreferences(), 'me');
   assert.deepEqual(new Set(ids(notified)), new Set(['o/r#review:1', 'o/r#ic:2', 'o/r#act:10']));
 });
