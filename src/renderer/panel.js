@@ -598,7 +598,7 @@ function appearanceSettings(s) {
         <button type="button" class="pill" aria-label="${esc(`${t(label)}: ${t('Choose a picture…')}`)}" ${actionAttrs('pickThemeImage', situation)}>${esc(t(mine ? 'Change…' : 'Choose…'))}</button></div>`;
     }).join('')}
     <div class="picture-import"><button type="button" class="pill with-icon" ${actionAttrs('importThemeImages')}>${icon('folder')}${esc(t('Import from folder…'))}</button>
-      <span class="subtitle">${esc(t('Name files as new, busy, problem, rest, paused — or in Korean.'))}</span></div></div>` : '');
+      <span class="subtitle">${esc(t('Name each file after a character, like chiikawa.png.'))}</span></div></div>` : '');
   return [themes, DIVIDER, accent, DIVIDER, pictures].join('');
 }
 

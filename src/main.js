@@ -587,12 +587,11 @@ function removeThemeImage(situation) {
   model.setThemeImage(theme, situation, null);
 }
 
-const { parseImageFilename } = require('./image-import');
+const { parseCharacterFilename } = require('./image-import');
 
 /**
- * 폴더에서 그림을 한꺼번에 가져온다. 파일 이름이 상황·테마에 맞으면 그 자리에 넣는다.
- * 이름 규칙: {상황}.png → 지금 테마에, {테마}-{상황}.png → 그 테마에.
- * 한글 이름도 된다: 새알림.png, 치이카와-바쁨.jpg.
+ * 폴더에서 캐릭터 그림을 한꺼번에 가져온다. 파일 이름이 캐릭터 이름이면 그 캐릭터 테마의 모든 상황 그림으로 넣는다.
+ * 이름 규칙: {캐릭터}.png. 한글 이름도 된다: chiikawa.png, 치이카와.png.
  */
 async function importThemeImages() {
   pickingFile = true;
@@ -610,20 +609,24 @@ async function importThemeImages() {
   const dir = result.filePaths[0];
   let files;
   try { files = fs.readdirSync(dir); } catch { return; }
-  const currentTheme = model.currentTheme();
   for (const name of files) {
-    const parsed = parseImageFilename(name, currentTheme);
+    const parsed = parseCharacterFilename(name);
     if (!parsed) continue;
     let image = nativeImage.createFromPath(path.join(dir, name));
     if (image.isEmpty()) continue;
     const { width, height } = image.getSize();
     const scale = Math.min(1, THEME_IMAGE_MAX / Math.max(width, height));
     if (scale < 1) image = image.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'best' });
-    const file = themeImageFile(parsed.theme, parsed.situation);
-    if (file) {
-      try { fs.writeFileSync(file, image.toPNG()); } catch { continue; }
+    // 줄이기와 인코딩은 파일마다 한 번만 하고 다섯 상황에 같은 값을 쓴다.
+    const png = image.toPNG();
+    const dataURL = image.toDataURL();
+    for (const situation of SITUATIONS) {
+      const file = themeImageFile(parsed.theme, situation);
+      if (file) {
+        try { fs.writeFileSync(file, png); } catch { continue; }
+      }
+      model.setThemeImage(parsed.theme, situation, dataURL);
     }
-    model.setThemeImage(parsed.theme, parsed.situation, image.toDataURL());
   }
 }
 
