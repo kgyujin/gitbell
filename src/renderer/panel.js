@@ -260,6 +260,7 @@ function renderOnboarding() {
         <div data-slot="token"></div>
       </div></div>
       <p class="secondary small with-icon">${icon('lock')}${esc(t('Your token is encrypted by your operating system and stored only on this computer.'))}</p>
+      ${platform === 'win32' ? `<p class="secondary small">${esc(t('Windows hides new tray icons. To always see the bell and its unread count, open ^ next to the clock and drag GitBell onto the taskbar.'))}</p>` : ''}
     </div>`;
 }
 
@@ -906,6 +907,7 @@ function toggleSearch(force) {
     $('#searchBox').hidden = false;
     $('#searchInput').focus();
   } else {
+    clearTimeout(searchTimer);
     $('#searchInput').value = '';
   }
 }
@@ -1021,11 +1023,16 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+// 글자마다(한글은 조합 중에도) 목록 전체를 다시 그리면 입력이 버벅여서, 치기를 잠깐 멈췄을 때 한 번만 보낸다.
+let searchTimer = null;
 $('#searchInput').addEventListener('input', (event) => {
   $('#searchClear').hidden = event.target.value === '';
-  bridge.action('setQuery', { search: event.target.value });
+  const search = event.target.value;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => bridge.action('setQuery', { search }), 150);
 });
 $('#searchClear').addEventListener('click', () => {
+  clearTimeout(searchTimer);
   $('#searchInput').value = '';
   $('#searchInput').focus();
   bridge.action('setQuery', { search: '' });

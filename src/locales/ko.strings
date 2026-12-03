@@ -189,6 +189,7 @@
 /* 연결 */
 "Run this in a terminal, then check again." = "터미널에서 아래 명령을 실행한 뒤 '다시 확인'을 누르세요.";
 "Your token is encrypted by your operating system and stored only on this computer." = "토큰은 운영체제가 암호화해 이 컴퓨터에만 저장합니다.";
+"Windows hides new tray icons. To always see the bell and its unread count, open ^ next to the clock and drag GitBell onto the taskbar." = "Windows는 새 트레이 아이콘을 숨깁니다. 종 아이콘과 안 읽은 수를 늘 보려면 시계 옆 ^를 열고 GitBell을 작업 표시줄로 끌어다 놓으세요.";
 
 /* 활동 차트 */
 "Activity chart" = "활동 차트";

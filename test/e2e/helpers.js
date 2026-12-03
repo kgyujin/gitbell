@@ -29,10 +29,10 @@ function isolatedEnv(extra = {}) {
   return env;
 }
 
-async function launch({ args = [], env = isolatedEnv() } = {}) {
+async function launch({ args = [], env = isolatedEnv(), show = true } = {}) {
   const app = await electron.launch({
     executablePath: require(path.join(APP_DIR, 'node_modules', 'electron')),
-    args: [APP_DIR, '--show', ...args],
+    args: [APP_DIR, ...(show ? ['--show'] : []), ...args],
     env,
   });
   const window = await app.firstWindow();

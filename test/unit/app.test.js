@@ -400,6 +400,29 @@ test('패널 위치: 작업 표시줄 위치에 따라 트레이 옆에 둔다',
   assert.equal(left.y, 472);
   // 트레이 위치를 모르면 오른쪽 아래
   assert.deepEqual(panelPosition({ trayBounds: { x: 0, y: 0, width: 0, height: 0 }, size, workArea }), { x: 1492, y: 424 });
+  // 오른쪽 작업 표시줄
+  const right = panelPosition({ trayBounds: { x: 1880, y: 900, width: 32, height: 24 }, size, workArea: { x: 0, y: 0, width: 1872, height: 1080 },
+    displayBounds: { x: 0, y: 0, width: 1920, height: 1080 } });
+  assert.equal(right.x, 1444);
+});
+
+test('패널 위치: 작업 표시줄을 자동으로 숨겨도(작업 영역 = 화면 전체) 작업 표시줄을 가리지 않는다', () => {
+  const size = { width: 420, height: 600 };
+  const full = { x: 0, y: 0, width: 1920, height: 1080 };
+  const at = (trayBounds) => panelPosition({ trayBounds, size, workArea: full, displayBounds: full });
+  // 오른쪽(1872~1920): 패널 오른쪽 끝이 1872보다 왼쪽
+  const right = at({ x: 1880, y: 900, width: 32, height: 24 });
+  assert.ok(right.x + size.width <= 1872, `오른쪽 작업 표시줄을 가린다: ${right.x}`);
+  // 왼쪽(0~48)
+  const left = at({ x: 8, y: 900, width: 32, height: 24 });
+  assert.ok(left.x >= 48, `왼쪽 작업 표시줄을 가린다: ${left.x}`);
+  // 아래(1032~1080)·위
+  assert.equal(at({ x: 1700, y: 1044, width: 24, height: 24 }).y + size.height <= 1036, true);
+  assert.ok(at({ x: 1700, y: 12, width: 24, height: 24 }).y >= 44);
+  // 둘째 화면(왼쪽, 음수 좌표)의 아래 작업 표시줄
+  const second = { x: -1920, y: 0, width: 1920, height: 1080 };
+  assert.deepEqual(panelPosition({ trayBounds: { x: -200, y: 1044, width: 24, height: 24 }, size, workArea: second, displayBounds: second }),
+    { x: -428, y: 436 });
 });
 
 // MARK: 리뷰에서 찾은 경합

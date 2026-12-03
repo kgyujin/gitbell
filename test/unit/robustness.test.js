@@ -128,3 +128,25 @@ test('계정 확인(GET /user)이 실패하면 확인을 멈추고, 다음 확�
   await model.refresh();
   assert.equal(model.state.me, 'zed', '다음 확인에서 계정을 확인해 바꾼다');
 });
+
+test('바뀐 것이 없는 확인은 상태 파일을 다시 쓰지 않는다(30분에 한 번만)', async () => {
+  const clock = clockAt('2026-11-26T09:00:00Z');
+  const gh = fakeGitHub(clock);
+  const store = lockedStore();
+  let writes = 0;
+  const save = store.saveState;
+  store.saveState = (state) => { writes += 1; save(state); };
+  const model = makeModel(gh, clock, null, { store });
+  await model.refresh();
+  assert.equal(writes, 1, '첫 확인은 저장한다');
+  for (let i = 0; i < 5; i += 1) { clock.advance(2); await model.refresh(); }
+  assert.equal(writes, 1, '확인 시각만 바뀌면 쓰지 않는다');
+  clock.advance(2);
+  gh.comment(6, 'amy');
+  await model.refresh();
+  assert.equal(writes, 2, '새 활동이 들어오면 바로 쓴다');
+  clock.advance(31);
+  await model.refresh();
+  assert.equal(writes, 3, '30분이 지나면 확인 시각도 저장한다');
+  assert.equal(store.saved.lastChecked, clock.now());
+});

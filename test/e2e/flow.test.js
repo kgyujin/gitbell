@@ -116,6 +116,15 @@ test('연결부터 새 활동까지', async (t) => {
   assert.deepEqual(errors, []);
 });
 
+test('연결하지 않았으면 실행할 때 연결 안내를 띄운다(트레이 아이콘만 생겨 아무것도 안 뜬 것처럼 보이지 않게)', async (t) => {
+  const { app, window } = await launch({ show: false });
+  t.after(() => app.close());
+  await window.waitForSelector('.onboarding');
+  const visible = async () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible());
+  for (let i = 0; i < 50 && !(await visible()); i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(await visible(), true);
+});
+
 test('잘못된 토큰이면 연결 안내와 함께 알린다', async (t) => {
   const github = await startFakeGitHub({ token: 'the-right-token', routes: routes() });
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitbell-data-'));
