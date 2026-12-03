@@ -93,16 +93,9 @@ function iconButton(symbol, title, attrs, { active = false, spinning = false } =
 
 // MARK: - 위쪽
 
-/**
- * 앱 아이콘과 같은 로고: 보라 네모 위 흰 고양이 종. 선 아이콘(16px)으로는 귀가 안 보여 메뉴 막대 아이콘의
- * 귀 큰 실루엣(tray-icon.js의 CAT_BELL)을 채워 그린다.
- */
+/** 앱 아이콘과 같은 치이카와 그림(usagi.png). 옆의 'GitBell' 글자가 제목이라 그림은 장식이다. */
 function brandLogo() {
-  return `<svg class="brand-logo" viewBox="0 0 24 24" aria-hidden="true">
-    <defs><linearGradient id="brandFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b7cf8"/><stop offset="1" stop-color="#6a50d6"/></linearGradient></defs>
-    <rect width="24" height="24" rx="6" fill="url(#brandFill)"/>
-    <g transform="translate(4.2 4.5) scale(0.65)" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-linecap="round">
-      <path d="${CAT_BELL}" stroke-width="1"/><path d="${CLAPPER}Z" stroke-width="1"/></g></svg>`;
+  return '<img class="brand-logo" src="usagi.png" alt="" aria-hidden="true">';
 }
 
 function renderHeader() {
