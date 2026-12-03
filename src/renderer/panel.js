@@ -103,30 +103,34 @@ function renderHeader() {
     ${view.showsOnboarding ? '' : iconButton('search', keys(t('Search (Ctrl+F)')), 'data-ui="toggleSearch"', { active: view.showingSearch })}
     ${view.unreadCount > 0 ? iconButton('checkCircle', t('Mark all as read'), actionAttrs('markRead')) : ''}
     ${iconButton('refresh', keys(t('Refresh (Ctrl+R)')), actionAttrs('refresh'), { spinning: view.isRefreshing })}
-    ${view.showsOnboarding ? '' : iconButton('userCheck', t('My reviews'), actionAttrs('setShowingReviews', true))}
     ${iconButton('settings', keys(t('Settings (Ctrl+,)')), actionAttrs('setShowingSettings', true))}`;
 }
 
-function renderSearch() {
+function renderSearch(showingReviews = false) {
   const box = $('#searchBox');
   const input = $('#searchInput');
-  box.hidden = !view.showingSearch || view.showsOnboarding;
+  // 검색은 알림 목록을 거른다. 내 리뷰를 보는 동안은 숨겼다가 돌아오면 그대로 보인다.
+  box.hidden = !view.showingSearch || view.showsOnboarding || showingReviews;
   if (input.value !== view.query.search && document.activeElement !== input) input.value = view.query.search;
   $('#searchClear').hidden = input.value === '';
 }
 
-/** symbol: 'dot'(안 읽음 점), 'person'(내 PR), 그 밖에는 icons.js의 아이콘 이름. */
+/** symbol: 'dot'(안 읽음 점), 'person'(내 리뷰), 그 밖에는 icons.js의 아이콘 이름. */
 function chip(title, selected, attrs, { symbol = '', small = false } = {}) {
   let dot = '';
   if (symbol === 'dot' || symbol === 'person') {
-    dot = `<span class="chip-dot${symbol === 'person' ? ' person' : ''}">${symbol === 'person' ? icon('person') : ''}</span>`;
+    dot = `<span class="chip-dot${symbol === 'person' ? ' person' : ''}">${symbol === 'person' ? icon('userCheck') : ''}</span>`;
   } else if (symbol) {
     dot = icon(symbol, 'chip-icon');
   }
   return `<button type="button" class="chip${selected ? ' selected' : ''}${small ? ' small' : ''}" aria-pressed="${selected}" ${attrs}>${dot}${esc(title)}</button>`;
 }
 
-function renderFilters() {
+/**
+ * 필터 줄. '내 리뷰' 칩을 누르면 같은 자리에서 목록이 내 리뷰로 바뀌고, 그동안은 알림을 거르는 둘째 줄을 숨긴다.
+ * 내 리뷰를 보다가 다른 칩을 누르면 그 필터로 알림 목록에 돌아온다(setQuery가 내 리뷰를 닫는다).
+ */
+function renderFilters(showingReviews = false) {
   const q = view.query;
   // 종류 칩에도 목록·알림 설정과 같은 아이콘을 붙여 한눈에 알아보게 한다('전체'는 글자만).
   const categories = [[null, t('All'), ''], ['pullRequests', t('PRs'), 'pullRequest'], ['reviews', t('Reviews'), 'eye'],
@@ -134,12 +138,12 @@ function renderFilters() {
   return `
     <div class="filters">
       <div class="row">
-        ${categories.map(([category, title, symbol]) => chip(title, q.category === category, actionAttrs('setQuery', { category }), { symbol })).join('')}
+        ${categories.map(([category, title, symbol]) => chip(title, !showingReviews && q.category === category, actionAttrs('setQuery', { category }), { symbol })).join('')}
         <span class="spacer"></span>
-        ${chip(t('Mine'), q.mineOnly, `${actionAttrs('setQuery', { mineOnly: !q.mineOnly })} title="${esc(t("Show only others' activity on pull requests you opened. Notifications aren't affected."))}"`, { symbol: 'person', small: true })}
-        ${chip(t('Unread'), q.unreadOnly, actionAttrs('setQuery', { unreadOnly: !q.unreadOnly }), { symbol: 'dot', small: true })}
+        ${chip(t('My reviews'), showingReviews, actionAttrs('setShowingReviews', !showingReviews), { symbol: 'person', small: true })}
+        ${chip(t('Unread'), !showingReviews && q.unreadOnly, actionAttrs('setQuery', { unreadOnly: showingReviews || !q.unreadOnly }), { symbol: 'dot', small: true })}
       </div>
-      <div class="row small">
+      ${showingReviews ? '' : `<div class="row small">
         <button type="button" class="menu-chip${q.repo ? ' active' : ''}" id="repoMenuButton" data-ui="repoMenu" aria-haspopup="menu" aria-expanded="${openMenuName() === 'repoMenu'}" aria-label="${esc(format('Repository: %@', q.repo || view.repositoryTitle))}" title="${esc(q.repo || view.repositoryTitle)}">
           ${icon('folder')}<span>${esc(shortened(view.repositoryTitle))}</span>${icon('chevronDown', 'chevron')}
         </button>
@@ -150,7 +154,7 @@ function renderFilters() {
         ${view.isFiltering ? `<button type="button" class="link" ${actionAttrs('resetFilters')}>${esc(t('Reset'))}</button>` : ''}
         <span class="secondary" data-test="visible-count">${esc(format('%lld items', view.visibleCount))}</span>
       </div>
-      ${renderViews()}
+      ${renderViews()}`}
     </div>`;
 }
 
@@ -597,8 +601,7 @@ function renderReviews() {
     const flag = review.newCommits ? t('New commits') : review.closedAs === 'merged' ? t('Merged') : review.closedAs === 'closed' ? t('Closed') : '';
     return reviewRow(review, { kind, label: t(label), time: review.at, flag, alert: review.newCommits });
   }).join('');
-  $('#reviews').innerHTML = `
-    <div class="settings-header">${iconButton('chevronLeft', t('Back'), actionAttrs('setShowingReviews', false))}<strong>${esc(t('My reviews'))}</strong></div>
+  return `
     <div class="list" id="reviewsList">
       ${reviewSection('reviewable', t('Pull requests you can review'), reviewable.length, toReview, t('Nothing to review right now'))}
       ${reviewSection('reviewed', t('Pull requests you reviewed'), reviewed.length, done, t('No reviews in the last 30 days'))}
@@ -801,7 +804,7 @@ function restoreFocus(key) {
 function fallbackFocus(key, shown) {
   // 설정을 열었으면 '뒤로', 닫았으면 위쪽의 '설정' 단추로.
   if (view.showingSettings) return shown('#settings .settings-header button')[0];
-  if (view.showingReviews) return shown('#reviews .settings-header button')[0];
+  if (view.showingReviews) return shown('.chip[data-action="setShowingReviews"]')[0];
   // 검색칸을 닫았으면 검색 단추로.
   if (key.selector === '#searchInput') return shown('[data-ui="toggleSearch"]')[0];
   if (key.area === 'settings') return shown('#header [data-action="setShowingSettings"]')[0];
@@ -879,15 +882,18 @@ function render() {
   const reviewsList = $('#reviewsList');
   const reviewsTop = reviewsList ? reviewsList.scrollTop : 0;
   document.body.classList.toggle('compact', view.settings.density === 'compact');
-  $('#main').hidden = view.showingSettings || showingReviews;
+  $('#main').hidden = view.showingSettings;
   $('#settings').hidden = !view.showingSettings;
-  $('#reviews').hidden = !showingReviews;
   if (view.showingSettings) {
     renderSettings();
     $('#settingsScroll').scrollTop = settingsTop;
   } else if (showingReviews) {
-    renderReviews();
+    renderHeader();
+    renderSearch(true);
+    $('#body').innerHTML = renderFilters(true) + renderReviews() + renderFooter();
+    wrapLabels(document.body);
     $('#reviewsList').scrollTop = reviewsTop;
+    fitFilterChips();
   } else {
     renderHeader();
     renderSearch();
@@ -898,7 +904,7 @@ function render() {
     restoreListAnchor(anchor);
     fitFilterChips();
   }
-  if (view.showingSettings || showingReviews) wrapLabels(document.body);
+  if (view.showingSettings) wrapLabels(document.body);
   placeTokenField();
   restoreFocus(focused);
   announceChanges();
@@ -1118,7 +1124,7 @@ document.addEventListener('keydown', (event) => {
   if (listShortcut(event, key)) return;
   if (event.key === 'Escape') {
     if (!$('#menu').hidden) closeMenu({ returnFocus: true });
-    // 설정·내 리뷰 화면이 보이면 그 뒤에 숨은 검색칸보다 먼저 닫는다.
+    // 설정 화면이나 내 리뷰가 보이면 그 뒤에 숨은 검색칸보다 먼저 닫는다(내 리뷰는 알림 목록으로 돌아간다).
     else if (view.showingSettings) bridge.action('setShowingSettings', false);
     else if (view.showingReviews) bridge.action('setShowingReviews', false);
     else if (view.showingSearch) toggleSearch(false);

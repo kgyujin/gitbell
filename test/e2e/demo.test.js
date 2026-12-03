@@ -29,13 +29,10 @@ test('데모 패널: 목록·필터·검색·정렬·우클릭·설정', async (
   await window.getByRole('button', { name: 'Reset', exact: true }).click();
   await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 10);
 
-  // 안 읽음만 · 내 PR
+  // 안 읽음만
   await window.getByRole('button', { name: 'Unread', exact: true }).click();
   await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 5);
   await window.getByRole('button', { name: 'Unread', exact: true }).click();
-  await window.getByRole('button', { name: 'Mine', exact: true }).click();
-  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 2);
-  await window.getByRole('button', { name: 'Mine', exact: true }).click();
 
   // 검색(Ctrl+F)은 한 글자씩 쳐도 입력칸을 다시 그리지 않는다.
   await window.keyboard.press('ControlOrMeta+f');

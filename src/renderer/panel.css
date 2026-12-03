@@ -70,10 +70,10 @@ html, body {
 body { border: 1px solid var(--border); }
 
 /* 화면이 작으면 패널 높이가 --max-height로 막히고, 목록·빈 화면·연결 안내·설정만 줄어든다(아래 띠와 바닥 줄은 늘 보인다). */
-#main, #settings, #reviews, #body { display: flex; flex-direction: column; min-height: 0; }
-#main, #settings, #reviews { max-height: calc(var(--max-height, 10000px) - 2px); }
-#main > *, #settings > *, #reviews > *, #body > * { flex-shrink: 0; }
-#main > #body, #body > .list, #body > .empty, #body > .onboarding, #settings > .settings-scroll, #reviews > .settings-scroll { flex-shrink: 1; min-height: 0; }
+#main, #settings, #body { display: flex; flex-direction: column; min-height: 0; }
+#main, #settings { max-height: calc(var(--max-height, 10000px) - 2px); }
+#main > *, #settings > *, #body > * { flex-shrink: 0; }
+#main > #body, #body > .list, #body > .empty, #body > .onboarding, #settings > .settings-scroll { flex-shrink: 1; min-height: 0; }
 
 [hidden] { display: none !important; }
 
@@ -207,9 +207,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 .chip-dot.person { width: 10px; height: 10px; background: none; display: grid; }
 .chip-dot.person .icon { width: 10px; height: 10px; }
 .chip .chip-icon { width: 12px; height: 12px; }
-/* 칩 줄이 넘치면(영어처럼 긴 언어) 종류 칩의 아이콘만 빼서 글자를 지킨다(fitFilterChips). */
+/* 칩 줄이 넘치면(영어처럼 긴 언어) 종류 칩과 '내 리뷰' 칩의 아이콘을 빼서 글자를 지킨다(fitFilterChips). */
 .filters > .row { min-width: 0; }
-.filters > .row.compact .chip-icon { display: none; }
+.filters > .row.compact .chip-icon, .filters > .row.compact .chip-dot.person { display: none; }
 
 .menu-chip {
   display: inline-flex;
