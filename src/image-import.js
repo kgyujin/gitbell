@@ -1,34 +1,24 @@
-// 폴더에서 그림 가져올 때 쓰는 파일-이름 해석.
+// 폴더에서 그림 가져올 때 쓰는 파일-이름 해석. 파일 이름은 캐릭터 이름 하나다(chiikawa.png, 치이카와.png).
 'use strict';
 
 const { THEMES } = require('./app-model');
 
-const SITUATION_ALIASES = Object.assign(Object.create(null), {
-  new: 'new', busy: 'busy', problem: 'problem', rest: 'rest', paused: 'paused',
-  '새알림': 'new', '바쁨': 'busy', '문제': 'problem', '쉬기': 'rest', '멈춤': 'paused',
-});
-
-const THEME_ALIASES = Object.assign(Object.create(null), Object.fromEntries(THEMES.map((id) => [id, id])), {
+// 캐릭터 테마만 받는다. 'default'는 GitBell 고양이라 캐릭터가 아니다.
+const THEME_ALIASES = Object.assign(Object.create(null), Object.fromEntries(THEMES.filter((id) => id !== 'default').map((id) => [id, id])), {
   '치이카와': 'chiikawa', '하치와레': 'hachiware', '우사기': 'usagi', '모몽가': 'momonga',
   '쿠리만쥬': 'kurimanju', '랏코': 'rakko', '시사': 'shisa', '후루혼야': 'furuhonya',
 });
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
 
-function parseImageFilename(filename, fallbackTheme) {
+/** 파일 이름이 캐릭터 이름이면 { theme }, 아니면 null. 대소문자는 가리지 않는다. */
+function parseCharacterFilename(filename) {
   const dot = filename.lastIndexOf('.');
   if (dot < 1) return null;
   const ext = filename.slice(dot + 1).toLowerCase();
   if (!IMAGE_EXTENSIONS.has(ext)) return null;
-  const base = filename.slice(0, dot).toLowerCase();
-  const dash = base.indexOf('-');
-  if (dash > 0) {
-    const prefix = base.slice(0, dash);
-    const suffix = base.slice(dash + 1);
-    if (THEME_ALIASES[prefix] && SITUATION_ALIASES[suffix]) return { theme: THEME_ALIASES[prefix], situation: SITUATION_ALIASES[suffix] };
-  }
-  if (SITUATION_ALIASES[base]) return { theme: fallbackTheme, situation: SITUATION_ALIASES[base] };
-  return null;
+  const theme = THEME_ALIASES[filename.slice(0, dot).toLowerCase()];
+  return theme ? { theme } : null;
 }
 
-module.exports = { parseImageFilename, SITUATION_ALIASES, THEME_ALIASES, IMAGE_EXTENSIONS };
+module.exports = { parseCharacterFilename, THEME_ALIASES, IMAGE_EXTENSIONS };
