@@ -136,6 +136,9 @@ class AppModel {
     this.listeners = new Set();
     this.state = WatchState.migrated(this.deps.store.loadState());
     this.settings = normalizeSettings(this.deps.store.loadSettings());
+    // '내 PR' 칩은 '내 리뷰' 칩으로 바뀌었다. 예전에 켜 둔 채면 끌 칩이 없어 목록이 몰래 줄어 있으니 켤 때 끈다
+    // (검색어 is:mine과 저장한 보기로는 계속 쓸 수 있다).
+    this.settings.query.mineOnly = false;
     this.search = '';
     this.isRefreshing = false;
     this.problem = null;
@@ -454,6 +457,8 @@ class AppModel {
       else this.settings.query[key] = value;
     }
     this.settings = normalizeSettings(this.settings);
+    // 내 리뷰를 보다가 알림 필터를 고르면 그 필터로 알림 목록에 돌아온다.
+    if (Object.keys(patch || {}).some((key) => key !== 'search')) this.showingReviews = false;
     // 검색어는 저장하지 않으므로, 글자를 칠 때마다 설정 파일을 다시 쓰지 않는다.
     if (Object.keys(patch || {}).some((key) => key !== 'search')) this.saveSettings();
     this.emit();
@@ -471,6 +476,8 @@ class AppModel {
   setShowingSearch(on) {
     this.showingSearch = Boolean(on);
     if (!this.showingSearch) this.search = '';
+    // 검색은 알림 목록을 거른다. 내 리뷰를 보다가 검색을 열면 알림 목록으로 돌아간다.
+    if (this.showingSearch) this.showingReviews = false;
     this.emit();
   }
 

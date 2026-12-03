@@ -93,40 +93,57 @@ function iconButton(symbol, title, attrs, { active = false, spinning = false } =
 
 // MARK: - 위쪽
 
+/**
+ * 앱 아이콘과 같은 로고: 보라 네모 위 흰 고양이 종. 선 아이콘(16px)으로는 귀가 안 보여 메뉴 막대 아이콘의
+ * 귀 큰 실루엣(tray-icon.js의 CAT_BELL)을 채워 그린다.
+ */
+function brandLogo() {
+  return `<svg class="brand-logo" viewBox="0 0 24 24" aria-hidden="true">
+    <defs><linearGradient id="brandFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b7cf8"/><stop offset="1" stop-color="#6a50d6"/></linearGradient></defs>
+    <rect width="24" height="24" rx="6" fill="url(#brandFill)"/>
+    <g transform="translate(4.2 4.8) scale(0.65)" fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-linecap="round">
+      <path d="${CAT_BELL}" stroke-width="1"/><path d="${CLAPPER}" fill="none" stroke-width="2.6"/></g></svg>`;
+}
+
 function renderHeader() {
   // 숫자만 읽히면 무슨 수인지 몰라, 화면 읽기에는 '안 읽음 3개'로 읽힌다.
-  const unread = view.unreadCount > 0
+  // 연결 안내 화면에는 목록이 없어 안 읽은 수와 '모두 읽음'을 보이지 않는다.
+  const unread = view.unreadCount > 0 && !view.showsOnboarding
     ? `<span class="count-badge" aria-hidden="true">${view.unreadCount}</span><span class="sr-only">${esc(format('%lld unread', view.unreadCount))}</span>` : '';
   $('#header').innerHTML = `
-    <span class="brand">${icon('catBell', 'brand-icon')}<strong>GitBell</strong>${unread}</span>
+    <span class="brand">${brandLogo()}<strong>GitBell</strong>${unread}</span>
     <span class="spacer"></span>
-    ${view.showsOnboarding ? '' : iconButton('search', keys(t('Search (Ctrl+F)')), 'data-ui="toggleSearch"', { active: view.showingSearch })}
-    ${view.unreadCount > 0 ? iconButton('checkCircle', t('Mark all as read'), actionAttrs('markRead')) : ''}
+    ${view.showsOnboarding ? '' : iconButton('search', keys(t('Search (Ctrl+F)')), 'data-ui="toggleSearch"', { active: view.showingSearch && !view.showingReviews })}
+    ${view.unreadCount > 0 && !view.showsOnboarding ? iconButton('checkCircle', t('Mark all as read'), actionAttrs('markRead')) : ''}
     ${iconButton('refresh', keys(t('Refresh (Ctrl+R)')), actionAttrs('refresh'), { spinning: view.isRefreshing })}
-    ${view.showsOnboarding ? '' : iconButton('eye', t('My reviews'), actionAttrs('setShowingReviews', true))}
     ${iconButton('settings', keys(t('Settings (Ctrl+,)')), actionAttrs('setShowingSettings', true))}`;
 }
 
-function renderSearch() {
+function renderSearch(showingReviews = false) {
   const box = $('#searchBox');
   const input = $('#searchInput');
-  box.hidden = !view.showingSearch || view.showsOnboarding;
+  // 검색은 알림 목록을 거른다. 내 리뷰를 보는 동안은 숨겼다가 돌아오면 그대로 보인다.
+  box.hidden = !view.showingSearch || view.showsOnboarding || showingReviews;
   if (input.value !== view.query.search && document.activeElement !== input) input.value = view.query.search;
   $('#searchClear').hidden = input.value === '';
 }
 
-/** symbol: 'dot'(안 읽음 점), 'person'(내 PR), 그 밖에는 icons.js의 아이콘 이름. */
+/** symbol: 'dot'(안 읽음 점), 'person'(내 리뷰), 그 밖에는 icons.js의 아이콘 이름. */
 function chip(title, selected, attrs, { symbol = '', small = false } = {}) {
   let dot = '';
   if (symbol === 'dot' || symbol === 'person') {
-    dot = `<span class="chip-dot${symbol === 'person' ? ' person' : ''}">${symbol === 'person' ? icon('person') : ''}</span>`;
+    dot = `<span class="chip-dot${symbol === 'person' ? ' person' : ''}">${symbol === 'person' ? icon('userCheck') : ''}</span>`;
   } else if (symbol) {
     dot = icon(symbol, 'chip-icon');
   }
   return `<button type="button" class="chip${selected ? ' selected' : ''}${small ? ' small' : ''}" aria-pressed="${selected}" ${attrs}>${dot}${esc(title)}</button>`;
 }
 
-function renderFilters() {
+/**
+ * 필터 줄. '내 리뷰' 칩을 누르면 같은 자리에서 목록이 내 리뷰로 바뀌고, 그동안은 알림을 거르는 둘째 줄을 숨긴다.
+ * 내 리뷰를 보다가 다른 칩을 누르면 그 필터로 알림 목록에 돌아온다(setQuery가 내 리뷰를 닫는다).
+ */
+function renderFilters(showingReviews = false) {
   const q = view.query;
   // 종류 칩에도 목록·알림 설정과 같은 아이콘을 붙여 한눈에 알아보게 한다('전체'는 글자만).
   const categories = [[null, t('All'), ''], ['pullRequests', t('PRs'), 'pullRequest'], ['reviews', t('Reviews'), 'eye'],
@@ -134,12 +151,12 @@ function renderFilters() {
   return `
     <div class="filters">
       <div class="row">
-        ${categories.map(([category, title, symbol]) => chip(title, q.category === category, actionAttrs('setQuery', { category }), { symbol })).join('')}
+        ${categories.map(([category, title, symbol]) => chip(title, !showingReviews && q.category === category, actionAttrs('setQuery', { category }), { symbol })).join('')}
         <span class="spacer"></span>
-        ${chip(t('Mine'), q.mineOnly, `${actionAttrs('setQuery', { mineOnly: !q.mineOnly })} title="${esc(t("Show only others' activity on pull requests you opened. Notifications aren't affected."))}"`, { symbol: 'person', small: true })}
-        ${chip(t('Unread'), q.unreadOnly, actionAttrs('setQuery', { unreadOnly: !q.unreadOnly }), { symbol: 'dot', small: true })}
+        ${chip(t('My reviews'), showingReviews, actionAttrs('setShowingReviews', !showingReviews), { symbol: 'person' })}
+        ${chip(t('Unread'), !showingReviews && q.unreadOnly, actionAttrs('setQuery', { unreadOnly: showingReviews || !q.unreadOnly }), { symbol: 'dot' })}
       </div>
-      <div class="row small">
+      ${showingReviews ? '' : `<div class="row small">
         <button type="button" class="menu-chip${q.repo ? ' active' : ''}" id="repoMenuButton" data-ui="repoMenu" aria-haspopup="menu" aria-expanded="${openMenuName() === 'repoMenu'}" aria-label="${esc(format('Repository: %@', q.repo || view.repositoryTitle))}" title="${esc(q.repo || view.repositoryTitle)}">
           ${icon('folder')}<span>${esc(shortened(view.repositoryTitle))}</span>${icon('chevronDown', 'chevron')}
         </button>
@@ -150,7 +167,7 @@ function renderFilters() {
         ${view.isFiltering ? `<button type="button" class="link" ${actionAttrs('resetFilters')}>${esc(t('Reset'))}</button>` : ''}
         <span class="secondary" data-test="visible-count">${esc(format('%lld items', view.visibleCount))}</span>
       </div>
-      ${renderViews()}
+      ${renderViews()}`}
     </div>`;
 }
 
@@ -198,14 +215,17 @@ function renderProblem() {
 // MARK: - 목록
 
 function renderList() {
-  if (view.sections.length === 0 && view.waiting.count === 0 && view.snoozed.length === 0) {
+  if (view.sections.length === 0 && view.waiting.count === 0) {
+    // '나중에 볼 항목'만 남아도 빈 화면 안내를 보이고, 그 아래에 나중에 볼 항목을 둔다.
+    const later = view.snoozed.length ? `<div class="list" id="list">${renderSnoozed()}</div>` : '';
+    const empty = later ? 'empty with-later' : 'empty';
     if (view.isFiltering) {
-      return `<div class="empty">${icon('filter', 'empty-icon')}<strong>${esc(t('Nothing matches these filters'))}</strong>
-        <button type="button" class="pill" ${actionAttrs('resetFilters')}>${esc(t('Reset filters'))}</button></div>`;
+      return `<div class="${empty}">${icon('filter', 'empty-icon')}<strong>${esc(t('Nothing matches these filters'))}</strong>
+        <button type="button" class="pill" ${actionAttrs('resetFilters')}>${esc(t('Reset filters'))}</button></div>${later}`;
     }
-    return `<div class="empty">${icon(view.isFirstLoad ? 'hourglass' : 'checkCircle', 'empty-icon')}
+    return `<div class="${empty}">${icon(view.isFirstLoad ? 'hourglass' : 'checkCircle', 'empty-icon')}
       <strong>${esc(t(view.isFirstLoad ? 'Loading your GitHub activity…' : 'No activity yet'))}</strong>
-      ${view.isFirstLoad ? '' : `<span class="secondary">${esc(t('New pull requests, reviews, merges and commits will show up here.'))}</span>`}</div>`;
+      ${view.isFirstLoad ? '' : `<span class="secondary">${esc(t('New pull requests, reviews, merges and commits will show up here.'))}</span>`}</div>${later}`;
   }
   return `<div class="list" id="list">${renderPinned()}${view.sections.map(renderSection).join('')}${renderSnoozed()}</div>`;
 }
@@ -276,7 +296,7 @@ function renderRow(event, { snoozed = false } = {}) {
   return `
     <div class="row-wrap">
     <button type="button" class="row-item${event.isUnread ? ' unread' : ''}" data-event="${esc(event.id)}" aria-label="${esc(label)}" aria-describedby="${esc(timeId)}" ${actionAttrs('open', event.id)}>
-      <span class="kind-badge tint-${tint}">${icon(symbol)}</span>
+      <span class="kind-badge tint-${tint}">${icon(symbol, '', { still: true })}</span>
       <span class="row-text">
         <span class="context">
           ${event.showsRepository ? `<span class="repo">${esc(event.repoName)}</span>` : ''}
@@ -528,7 +548,7 @@ function generalSettings(s) {
     <span class="subtitle">${esc(recordingShortcut ? t('Press the new shortcut. Esc cancels.') : t('Opens and closes the panel from any app'))}</span></span>
     <kbd class="shortcut${recordingShortcut ? ' recording' : ''}">${esc(recordingShortcut ? '…' : shortcutText(s.globalShortcut))}</kbd></div>
     <div class="row indent"><span class="spacer"></span>
-      ${s.globalShortcut ? `<button type="button" class="link" ${actionAttrs('setOptions', { globalShortcut: '' })}>${esc(t('Turn off'))}</button>` : ''}
+      ${s.globalShortcut ? `<button type="button" class="pill" ${actionAttrs('setOptions', { globalShortcut: '' })}>${esc(t('Turn off'))}</button>` : ''}
       <button type="button" class="pill" data-ui="recordShortcut">${esc(t('Change'))}</button></div>
     ${s.shortcutFailed && s.globalShortcut ? `<p class="error indent">${esc(t('Another app is using this shortcut. Choose a different one.'))}</p>` : ''}</div>`;
   const keysHelp = `<div class="setting-block small help"><p class="caption">${esc(t('In the list'))}</p>
@@ -568,12 +588,13 @@ function reviewRow(pull, { kind, label, time, flag = '', alert = false }) {
   const [symbol, tint] = KIND_STYLE[kind] || ['pullRequest', 'gray'];
   const where = `${pull.repo.split('/').pop()} #${pull.number}`;
   const name = [pull.title, label, pull.author, where, flag].filter(Boolean).join('. ');
-  return `<div class="row-wrap"><button type="button" class="row-item" aria-label="${esc(name)}" ${actionAttrs('openPullRequest', pull.repo, pull.number)}>
-      <span class="kind-badge tint-${tint}">${icon(symbol)}</span>
+  // 제목이 잘리기 쉬워, 줄 어디에 마우스를 올려도 PR 제목이 보이게 한다.
+  return `<div class="row-wrap"><button type="button" class="row-item" title="${esc(pull.title)}" aria-label="${esc(name)}" ${actionAttrs('openPullRequest', pull.repo, pull.number)}>
+      <span class="kind-badge tint-${tint}">${icon(symbol, '', { still: true })}</span>
       <span class="row-text">
-        <span class="context"><span class="repo" title="${esc(pull.repo)}">${esc(pull.repo.split('/').pop())}</span><span class="target">#${pull.number}</span>
+        <span class="context"><span class="repo">${esc(pull.repo.split('/').pop())}</span><span class="target">#${pull.number}</span>
           <span class="spacer"></span><span class="time" data-time="${esc(time)}">${esc(relative(time))}</span></span>
-        <span class="title" dir="auto" title="${esc(pull.title)}">${esc(pull.title)}</span>
+        <span class="title" dir="auto">${esc(pull.title)}</span>
         <span class="meta"><span class="kind tint-${tint}">${esc(label)}</span><span class="tertiary">·</span>${avatarImage(pull.avatar)}<span class="actor">${esc(pull.author)}</span>
           <span class="spacer"></span>${flag ? `<span class="review-flag${alert ? ' alert' : ''}" title="${esc(flag)}">${alert ? icon('arrowUp') : ''}<span class="flag-text">${esc(flag)}</span></span>` : ''}</span>
       </span></button></div>`;
@@ -596,8 +617,7 @@ function renderReviews() {
     const flag = review.newCommits ? t('New commits') : review.closedAs === 'merged' ? t('Merged') : review.closedAs === 'closed' ? t('Closed') : '';
     return reviewRow(review, { kind, label: t(label), time: review.at, flag, alert: review.newCommits });
   }).join('');
-  $('#reviews').innerHTML = `
-    <div class="settings-header">${iconButton('chevronLeft', t('Back'), actionAttrs('setShowingReviews', false))}<strong>${esc(t('My reviews'))}</strong></div>
+  return `
     <div class="list" id="reviewsList">
       ${reviewSection('reviewable', t('Pull requests you can review'), reviewable.length, toReview, t('Nothing to review right now'))}
       ${reviewSection('reviewed', t('Pull requests you reviewed'), reviewed.length, done, t('No reviews in the last 30 days'))}
@@ -614,7 +634,7 @@ function optionRow({ title, subtitle = '', detail = '', unread = 0, selected = n
   return `<button type="button" class="option" tabindex="-1" ${role} ${name} ${attrs}>
     ${selected == null ? '' : `<span class="check">${selected ? icon('check') : ''}</span>`}
     ${symbol ? icon(symbol, 'secondary') : ''}
-    <span class="option-text"><span class="${selected ? 'strong' : ''}">${esc(title)}</span>${subtitle ? `<span class="subtitle">${esc(subtitle)}</span>` : ''}</span>
+    <span class="option-text"><span>${esc(title)}</span>${subtitle ? `<span class="subtitle">${esc(subtitle)}</span>` : ''}</span>
     <span class="spacer"></span>
     ${unread > 0 ? `<span class="count-badge small">${unread}</span>` : ''}
     ${detail !== '' ? `<span class="secondary">${esc(detail)}</span>` : ''}</button>`;
@@ -800,7 +820,7 @@ function restoreFocus(key) {
 function fallbackFocus(key, shown) {
   // 설정을 열었으면 '뒤로', 닫았으면 위쪽의 '설정' 단추로.
   if (view.showingSettings) return shown('#settings .settings-header button')[0];
-  if (view.showingReviews) return shown('#reviews .settings-header button')[0];
+  if (view.showingReviews) return shown('.chip[data-action="setShowingReviews"]')[0];
   // 검색칸을 닫았으면 검색 단추로.
   if (key.selector === '#searchInput') return shown('[data-ui="toggleSearch"]')[0];
   if (key.area === 'settings') return shown('#header [data-action="setShowingSettings"]')[0];
@@ -878,24 +898,29 @@ function render() {
   const reviewsList = $('#reviewsList');
   const reviewsTop = reviewsList ? reviewsList.scrollTop : 0;
   document.body.classList.toggle('compact', view.settings.density === 'compact');
-  $('#main').hidden = view.showingSettings || showingReviews;
+  $('#main').hidden = view.showingSettings;
   $('#settings').hidden = !view.showingSettings;
-  $('#reviews').hidden = !showingReviews;
   if (view.showingSettings) {
     renderSettings();
     $('#settingsScroll').scrollTop = settingsTop;
   } else if (showingReviews) {
-    renderReviews();
+    renderHeader();
+    renderSearch(true);
+    $('#body').innerHTML = renderFilters(true) + renderReviews() + renderFooter();
+    wrapLabels(document.body);
     $('#reviewsList').scrollTop = reviewsTop;
+    fitFilterChips();
   } else {
     renderHeader();
     renderSearch();
     $('#body').innerHTML = view.showsOnboarding
       ? renderProblem() + renderOnboarding()
       : renderFilters() + renderProblem() + renderQuiet() + renderSince() + renderList() + renderUndo() + renderUpdate() + renderFooter();
+    wrapLabels(document.body);
     restoreListAnchor(anchor);
     fitFilterChips();
   }
+  if (view.showingSettings) wrapLabels(document.body);
   placeTokenField();
   restoreFocus(focused);
   announceChanges();
@@ -911,6 +936,33 @@ function render() {
     }
   }
   requestAnimationFrame(reportSize);
+}
+
+/** 글자를 감싸 위아래 가운데를 맞출 곳: 테두리·바탕이 있는 단추와, 아이콘 옆에 글자를 둔 줄. */
+const LABEL_HOSTS = '.count-badge, .chip, .since-chip, .pill, .segment, .tab, .with-icon:not(p), kbd, .shortcut, .bot';
+const INLINE_TAG = /^(?:STRONG|B|EM)$/;
+
+/**
+ * 맥에서 한국어 화면은 한글 글꼴(Apple SD Gothic Neo)의 위아래 여백이 고르지 않아, 줄 상자 가운데에 두면 글자가
+ * 2px쯤 위로 붙어 보였다. 단추 안의 글자를 .tx로 감싸 글꼴 여백 대신 글자 모양(대문자 높이~기준선)으로 가운데를 맞춘다
+ * (panel.css의 text-box). 아이콘·점 같은 요소는 그대로 두고, 이어진 글자와 굵은 글씨만 한 덩어리로 감싼다.
+ */
+function wrapLabels(root) {
+  for (const host of root.querySelectorAll(LABEL_HOSTS)) {
+    let group = null;
+    for (const node of [...host.childNodes]) {
+      const inline = node.nodeType === Node.TEXT_NODE || (node.nodeType === Node.ELEMENT_NODE && (INLINE_TAG.test(node.tagName)
+        || (node.tagName === 'SPAN' && !node.classList.contains('tx') && !node.children.length && node.textContent.trim())));
+      if (!inline) { group = null; continue; }
+      if (!group) {
+        if (!node.textContent.trim()) continue;
+        group = document.createElement('span');
+        group.className = 'tx';
+        host.insertBefore(group, node);
+      }
+      group.append(node);
+    }
+  }
 }
 
 function reportSize() {
@@ -937,7 +989,8 @@ function refreshTimes(force = false) {
 // MARK: - 입력
 
 function toggleSearch(force) {
-  const on = force == null ? !view.showingSearch : force;
+  // 내 리뷰를 보는 동안은 검색칸이 숨어 있다. 검색을 누르면 알림 목록으로 돌아가 검색칸을 연다(setShowingSearch).
+  const on = force == null ? view.showingReviews || !view.showingSearch : force;
   bridge.action('setShowingSearch', on);
   if (on) {
     // 검색칸은 주 프로세스가 보낸 화면 자료로 다시 그리기 전까지 숨어 있어 초점을 받지 못한다.
@@ -1088,7 +1141,7 @@ document.addEventListener('keydown', (event) => {
   if (listShortcut(event, key)) return;
   if (event.key === 'Escape') {
     if (!$('#menu').hidden) closeMenu({ returnFocus: true });
-    // 설정·내 리뷰 화면이 보이면 그 뒤에 숨은 검색칸보다 먼저 닫는다.
+    // 설정 화면이나 내 리뷰가 보이면 그 뒤에 숨은 검색칸보다 먼저 닫는다(내 리뷰는 알림 목록으로 돌아간다).
     else if (view.showingSettings) bridge.action('setShowingSettings', false);
     else if (view.showingReviews) bridge.action('setShowingReviews', false);
     else if (view.showingSearch) toggleSearch(false);
@@ -1234,7 +1287,9 @@ async function start() {
     const list = $('#list');
     if (list) list.scrollTop = 0;
     refreshTimes(true);
+    // 지난번에 남은 초점(검색을 Esc로 닫으면 돋보기 단추로 돌아간다)은 지워, 열 때 단추가 골라진 것처럼 보이지 않게 한다.
     if (view.showingSearch) $('#searchInput').focus();
+    else document.activeElement?.blur();
   });
   // 숨은 동안에는 도는 아이콘(확인 중)을 멈춘다. 확인이 끝났다는 화면 자료는 패널이 숨어 있으면 오지 않아 계속 돌았다.
   bridge.onHidden(() => {

@@ -101,7 +101,7 @@ Above the list, **N new since you last looked** counts what arrived since you la
 
 <img src="docs/readme/reviews-en.png" alt="My reviews: pull requests you can review, with the review request first, then pull requests you reviewed, one flagged with New commits" width="360" align="right">
 
-The eye button in the header opens **My reviews**, a quick way to keep track of your review work:
+The **My reviews** chip in the filter row switches the list to your review work, right where you are. Click it again (or press <kbd>Esc</kbd>) to go back to notifications:
 
 - **Pull requests you can review.** Open pull requests by others that you haven't reviewed yet. Drafts are left out, and the ones where your review is requested come first.
 - **Pull requests you reviewed.** Your last 30 days of reviews, with where you left them (approved, changes requested, commented). When new commits arrive after your review, it says **New commits** so you know to look again. Merged and closed ones are marked too.
@@ -169,7 +169,7 @@ Use a set of filters often? Click **Save view**, give it a name, and it becomes 
 </tr>
 </table>
 
-- **Filters.** Narrow the list by type (PRs, reviews, commits), repository, **Mine** (others' activity on your PRs) or **Unread**. Sort by newest, by repository or unread first.
+- **Filters.** Narrow the list by type (PRs, reviews, commits), repository or **Unread**. To see only others' activity on your PRs, search `is:mine`. Sort by newest, by repository or unread first.
 - **Less noise.** Your own activity is hidden by default, and bot activity can be too.
 - **Undo.** Marked a whole group as read by mistake? Undo with <kbd>⌘</kbd> <kbd>Z</kbd> / <kbd>Ctrl</kbd> <kbd>Z</kbd>.
 - **Read state in sync with GitHub.** PRs and issues you read on GitHub turn read in GitBell. Once you've read all of a PR's or issue's activity in GitBell, its GitHub notification is marked read too. That happens after a few seconds, so you have time to undo, because GitHub can't mark a notification unread again. Activity with no GitHub notification, like pushes, is tracked on this computer only.

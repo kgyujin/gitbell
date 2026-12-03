@@ -170,6 +170,16 @@ function quitMacApp() {
   sleep(1000);
 }
 
+/**
+ * 같은 자리에 새 앱을 넣어도 macOS는 예전 앱 아이콘을 기억해 두고 알림에 계속 보여 준다.
+ * 앱을 다시 등록하고 알림 센터를 다시 띄워 새 아이콘을 읽게 한다(실패해도 설치에는 지장이 없다).
+ */
+function refreshMacIcon(app) {
+  run('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', ['-f', app]);
+  run('touch', [app]);
+  run('killall', ['NotificationCenter']);
+}
+
 function installMac(version) {
   const target = macTarget();
   withTempDir((dir) => {
@@ -204,6 +214,7 @@ function installMac(version) {
       run('hdiutil', ['detach', '-quiet', '-force', mount]);
     }
   });
+  refreshMacIcon(target);
   step(t('Launching GitBell', 'GitBell 실행'));
   run('open', [target]);
   return t('Look for the bell in your menu bar.', '메뉴 막대의 종 아이콘을 누르세요.');

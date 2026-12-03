@@ -167,3 +167,18 @@ test('앱: 처음 확인하는 저장소는 목록에 있는 남의 PR 리뷰를
   await model.refresh();
   assert.equal(queries.length, 2, '한 번 채운 저장소는 다시 묻지 않는다');
 });
+
+test('앱: 예전에 켜 둔 내 PR 필터는 켤 때 끄고(칩이 내 리뷰로 바뀌었다), 내 리뷰를 보다가 알림 필터를 고르면 알림 목록으로 돌아온다', () => {
+  const clock = clockAt('2026-05-10T00:00:00Z');
+  const model = makeModel(fakeGitHub(), clock, { query: { mineOnly: true, unreadOnly: true } });
+  assert.equal(model.viewModel().query.mineOnly, false);
+  assert.equal(model.viewModel().query.unreadOnly, true, '다른 필터는 그대로');
+  model.setShowingReviews(true);
+  model.setQuery({ search: 'x' });
+  assert.equal(model.viewModel().showingReviews, true, '검색어만 바꾸면 그대로');
+  model.setQuery({ category: 'pullRequests' });
+  assert.equal(model.viewModel().showingReviews, false);
+  model.setShowingReviews(true);
+  model.setShowingSearch(true);
+  assert.equal(model.viewModel().showingReviews, false, '검색을 열면 알림 목록으로');
+});

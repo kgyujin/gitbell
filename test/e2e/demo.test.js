@@ -29,13 +29,10 @@ test('데모 패널: 목록·필터·검색·정렬·우클릭·설정', async (
   await window.getByRole('button', { name: 'Reset', exact: true }).click();
   await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 10);
 
-  // 안 읽음만 · 내 PR
+  // 안 읽음만
   await window.getByRole('button', { name: 'Unread', exact: true }).click();
   await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 5);
   await window.getByRole('button', { name: 'Unread', exact: true }).click();
-  await window.getByRole('button', { name: 'Mine', exact: true }).click();
-  await window.waitForFunction(() => document.querySelectorAll('.row-item').length === 2);
-  await window.getByRole('button', { name: 'Mine', exact: true }).click();
 
   // 검색(Ctrl+F)은 한 글자씩 쳐도 입력칸을 다시 그리지 않는다.
   await window.keyboard.press('ControlOrMeta+f');
@@ -164,7 +161,8 @@ test('데모 패널: 한국어와 어두운 테마', async (t) => {
   assert.ok(await window.getByText('나를 기다리는 일').isVisible());
   assert.ok(await window.getByRole('button', { name: '전체', exact: true }).isVisible());
   assert.ok(await window.getByText('승인', { exact: true }).isVisible());
-  assert.ok(await window.getByText('커밋 3개 push').isVisible());
+  // Ubuntu CI에서만 가끔 바로 보이지 않았다(로컬 재현 안 됨). 잠깐 기다리고, 그래도 없으면 찾은 과정이 오류에 남는다.
+  await window.getByText('커밋 3개 push').waitFor({ state: 'visible', timeout: 5000 });
   await screenshot(window, 'demo-ko-dark');
   await window.keyboard.press('ControlOrMeta+,');
   await window.waitForSelector('#settings:not([hidden])');
@@ -431,4 +429,38 @@ test('패널을 숨기면 도는 아이콘을 멈추고, 다시 열면 되살린
   await window.waitForFunction(() => document.documentElement.classList.contains('panel-hidden'));
   await app.evaluate(({ app: electronApp }) => electronApp.emit('second-instance'));
   await window.waitForFunction(() => !document.documentElement.classList.contains('panel-hidden'));
+});
+
+// 검색을 Esc로 닫으면 초점이 돋보기 단추로 돌아간다. 그 상태로 패널을 닫았다 열면 돋보기가 골라진 것처럼 보였다.
+test('패널을 다시 열면 지난번 초점(돋보기) 고리가 남지 않는다', async (t) => {
+  const { app, window } = await launch({ args: ['--demo'] });
+  t.after(() => app.close());
+  await window.waitForSelector('.row-item');
+  await window.locator('[data-ui="toggleSearch"]').click();
+  await window.keyboard.type('api');
+  await window.keyboard.press('Escape');
+  assert.equal(await window.evaluate(() => document.activeElement.matches('[data-ui="toggleSearch"]:focus-visible')), true);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide());
+  await app.evaluate(({ BrowserWindow }) => { const panel = BrowserWindow.getAllWindows()[0]; panel.show(); panel.webContents.send('shown', 600); });
+  await window.waitForFunction(() => !document.activeElement.matches(':focus-visible'));
+  assert.equal(await window.evaluate(() => document.activeElement === document.body), true);
+});
+
+// 아이콘 hover 동효: 단추에 마우스를 올리면 그 아이콘의 층만 CSS로 한 번 움직이고, 목록 줄의 아이콘은 움직이지 않는다.
+test('단추에 마우스를 올리면 아이콘이 움직이고, 목록 줄 아이콘은 그대로다', async (t) => {
+  const { app, window, errors } = await launch({ args: ['--demo'] });
+  t.after(() => app.close());
+  await window.waitForSelector('.row-item');
+  const animation = (selector) => window.evaluate((s) => getComputedStyle(document.querySelector(s)).animationName, selector);
+  assert.equal(await animation('.icon-button .icon[data-i="settings"] [data-l="all"]'), 'none');
+  await window.locator('.icon-button:has(.icon[data-i="settings"])').hover();
+  assert.equal(await animation('.icon-button .icon[data-i="settings"] [data-l="all"]'), 'k-rotate');
+  await window.locator('.icon-button:has(.icon[data-i="search"])').hover();
+  assert.equal(await animation('.icon-button .icon[data-i="search"] [data-l="all"]'), 'k-orbit');
+  const row = window.locator('.list .row-item').first();
+  await row.hover();
+  const badge = await row.evaluate((element) => [...element.querySelectorAll('.kind-badge .icon [data-l], .kind-badge .icon [pathLength]')]
+    .map((layer) => getComputedStyle(layer).animationName).filter((name) => name !== 'none'));
+  assert.deepEqual(badge, []);
+  assert.deepEqual(errors, []);
 });

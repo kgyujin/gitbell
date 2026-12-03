@@ -2,10 +2,13 @@
 // 16px(100%)와 32px(200%) 두 크기를 그려 주 프로세스에 넘긴다.
 'use strict';
 
-const BELL = 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9';
-const CLAPPER = 'M10.3 21a1.94 1.94 0 0 0 3.4 0';
-/** 앱 아이콘과 같은 고양이 귀. 종 위로 나오도록 그림 칸을 위로 2만큼 늘려(0 -2 24 25) 그린다. */
-const EARS = 'M7.4 4.4L7.2 0.8L10.3 2.3zM16.6 4.4L16.8 0.8L13.7 2.3z';
+/**
+ * 고양이 귀 달린 종을 한 윤곽으로 그린다(24칸). 16px에서도 귀가 보이게 앱 아이콘보다 귀를 크고 뾰족하게 했다.
+ * 귀가 종 윤곽의 일부라 속을 비운 모양에서는 귀 안쪽도 비고, 안 읽은 것이 있어 채우면 귀도 함께 채워진다.
+ */
+const CAT_BELL = 'M6.5 10C6.5 7.4 6.7 5.9 7.2 4.8L6 0.7L10.4 3.4Q12 2.9 13.6 3.4L18 0.7L16.8 4.8'
+  + 'C17.3 5.9 17.5 7.4 17.5 10C17.5 15.2 21 17.5 21 17.5H3S6.5 15.2 6.5 10Z';
+const CLAPPER = 'M10.3 20.6a1.94 1.94 0 0 0 3.4 0';
 const BADGE_COLOR = '#e5484d';
 
 /**
@@ -16,24 +19,18 @@ function drawTrayIcon(canvas, size, { unread, showsCount, hasProblem, dark, temp
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
-  // 귀가 들어갈 자리(위 2)까지 25칸에 맞춘다.
-  const unit = size / 25;
+  const unit = size / 24;
   ctx.clearRect(0, 0, size, size);
 
   ctx.save();
   ctx.scale(unit, unit);
-  ctx.translate(0.5, 2);
   const color = template ? '#000000' : (dark ? '#ffffff' : '#1f1f1f');
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 1;
-  const ears = new Path2D(EARS);
-  ctx.fill(ears);
-  ctx.stroke(ears);
-  ctx.lineWidth = 2.2;
-  const bell = new Path2D(`${BELL}z`);
+  ctx.lineWidth = 2;
+  const bell = new Path2D(CAT_BELL);
   // 안 읽은 것이 있으면 종 속을 채운다(수를 끈 사람도 한눈에 안다).
   if (unread > 0 && !hasProblem) ctx.fill(bell);
   ctx.stroke(bell);
@@ -47,7 +44,7 @@ function drawTrayIcon(canvas, size, { unread, showsCount, hasProblem, dark, temp
     ctx.lineTo(21, 21);
     ctx.stroke();
     ctx.globalCompositeOperation = 'source-over';
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2;
     ctx.stroke();
   }
   ctx.restore();
