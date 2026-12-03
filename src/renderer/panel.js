@@ -894,9 +894,11 @@ function render() {
     $('#body').innerHTML = view.showsOnboarding
       ? renderProblem() + renderOnboarding()
       : renderFilters() + renderProblem() + renderQuiet() + renderSince() + renderList() + renderUndo() + renderUpdate() + renderFooter();
+    wrapLabels(document.body);
     restoreListAnchor(anchor);
     fitFilterChips();
   }
+  if (view.showingSettings || showingReviews) wrapLabels(document.body);
   placeTokenField();
   restoreFocus(focused);
   announceChanges();
@@ -912,6 +914,33 @@ function render() {
     }
   }
   requestAnimationFrame(reportSize);
+}
+
+/** 글자를 감싸 위아래 가운데를 맞출 곳: 테두리·바탕이 있는 단추와, 아이콘 옆에 글자를 둔 줄. */
+const LABEL_HOSTS = '.count-badge, .chip, .since-chip, .pill, .segment, .tab, .with-icon:not(p), kbd, .shortcut, .bot';
+const INLINE_TAG = /^(?:STRONG|B|EM)$/;
+
+/**
+ * 맥에서 한국어 화면은 한글 글꼴(Apple SD Gothic Neo)의 위아래 여백이 고르지 않아, 줄 상자 가운데에 두면 글자가
+ * 2px쯤 위로 붙어 보였다. 단추 안의 글자를 .tx로 감싸 글꼴 여백 대신 글자 모양(대문자 높이~기준선)으로 가운데를 맞춘다
+ * (panel.css의 text-box). 아이콘·점 같은 요소는 그대로 두고, 이어진 글자와 굵은 글씨만 한 덩어리로 감싼다.
+ */
+function wrapLabels(root) {
+  for (const host of root.querySelectorAll(LABEL_HOSTS)) {
+    let group = null;
+    for (const node of [...host.childNodes]) {
+      const inline = node.nodeType === Node.TEXT_NODE || (node.nodeType === Node.ELEMENT_NODE && (INLINE_TAG.test(node.tagName)
+        || (node.tagName === 'SPAN' && !node.classList.contains('tx') && !node.children.length && node.textContent.trim())));
+      if (!inline) { group = null; continue; }
+      if (!group) {
+        if (!node.textContent.trim()) continue;
+        group = document.createElement('span');
+        group.className = 'tx';
+        host.insertBefore(group, node);
+      }
+      group.append(node);
+    }
+  }
 }
 
 function reportSize() {
