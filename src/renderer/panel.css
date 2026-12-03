@@ -881,7 +881,8 @@ kbd, .shortcut {
 
 /* 목록 오른쪽 아래 구석: 높이 0인 자리 위로 그림을 띄운다. 목록에 마우스를 올리면 흐려진다. */
 .corner-anchor { position: relative; height: 0; }
-.corner-picture { position: absolute; right: 16px; bottom: 8px; width: 72px; height: 72px; transition: opacity 0.15s; }
+/* 묶음 머리줄(sticky, z-index 1)보다 위에 그린다. */
+.corner-picture { position: absolute; z-index: 2; right: 16px; bottom: 8px; width: 72px; height: 72px; transition: opacity 0.15s; }
 .list:hover + .corner-anchor .corner-picture { opacity: 0.15; }
 
 /* 머리줄 띠, 물방울 바탕, 둥근 카드 줄, 말풍선 같은 요약 줄. */
