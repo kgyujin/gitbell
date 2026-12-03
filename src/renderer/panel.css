@@ -25,7 +25,8 @@
   --gray: #6e7781;
   /* 컨트롤 치수. 높이는 세 단계만 쓴다: 큰 것(아이콘 단추·입력칸·주 단추), 보통(칩·메뉴·알약 단추), 작은 것(작은 칩·고르기·키).
      둥글기: 단추·칩·메뉴·고르기·입력칸은 모두 --radius(살짝 둥근 네모), 숫자 배지·키·메뉴 항목 같은 작은 것은 --radius-sm.
-     켜기/끄기 스위치만 손잡이가 굴러가는 모양이라 둥글게 둔다. */
+     켜기/끄기 스위치만 손잡이가 굴러가는 모양이라 둥글게 둔다.
+     고른 칩·고르기는 바탕색으로만 보이고 글자 굵기는 그대로 둔다(누를 때 폭이 바뀌어 줄이 들썩이거나 넘치지 않게). */
   --control-lg: 28px;
   --control-md: 24px;
   --control-sm: 20px;
@@ -202,7 +203,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 }
 .chip:hover { background: var(--hover); }
 .chip.small { height: var(--control-sm); padding: 0 8px; }
-.chip.selected { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.chip.selected { background: var(--accent); border-color: var(--accent); color: #fff; }
 .chip.selected:hover { background: var(--accent); filter: brightness(1.08); }
 .chip-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .chip-dot.person { width: 10px; height: 10px; background: none; display: grid; }
@@ -561,6 +562,9 @@ code {
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 0 12px; }
 .divider { height: 1px; background: var(--border); margin-left: 24px; }
 .setting-line { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+/* 글꼴이 넓어 고르기 단추 묶음이 한 줄에 안 들어가면 다음 줄 오른쪽으로 내린다(카드 밖으로 넘치지 않게). */
+.setting-line:has(> .segments) { flex-wrap: wrap; row-gap: 6px; }
+.setting-line > .segments { margin-left: auto; }
 .setting-block { padding: 8px 0; }
 .setting-block .setting-line { padding: 0 0 6px; }
 .row-icon { width: 16px; height: 16px; }
@@ -612,7 +616,7 @@ code {
 .days { display: flex; gap: 4px; margin-bottom: 6px; }
 .day { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: var(--control-sm); border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); font-size: 11px; font-weight: 500; }
 .day:not(.selected):hover { background: var(--hover); }
-.day.selected { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.day.selected { background: var(--accent); border-color: var(--accent); color: #fff; }
 .times { gap: 6px; padding: 2px 0 4px; }
 .repo-level { display: flex; align-items: center; gap: 6px; padding: 3px 0 3px 24px; font-size: 11px; }
 .repo-level-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -641,7 +645,7 @@ kbd, .shortcut {
 .segment { display: inline-flex; align-items: center; justify-content: center; height: var(--control-sm); padding: 0 6px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 .segment:not(.selected):hover { background: var(--hover); }
-.segment.selected { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.segment.selected { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 .tag {
   font-size: 10px;
