@@ -55,6 +55,10 @@ function createTokenStore({ file, safeStorage, readCLI = readGitHubCLI }) {
       return null;
     },
     /** 암호화할 수 없으면 저장하지 않고 false를 돌려준다(토큰을 평문으로 남기지 않는다). */
+    /** 운영체제가 토큰을 암호화할 수 있는지. Linux에서 키링(GNOME Keyring·KWallet)이 없으면 false. */
+    canEncrypt() {
+      return safeStorage.isEncryptionAvailable();
+    },
     save(token) {
       if (!safeStorage.isEncryptionAvailable()) return false;
       try {
