@@ -575,7 +575,7 @@ function reviewRow(pull, { kind, label, time, flag = '', alert = false }) {
           <span class="spacer"></span><span class="time" data-time="${esc(time)}">${esc(relative(time))}</span></span>
         <span class="title" dir="auto" title="${esc(pull.title)}">${esc(pull.title)}</span>
         <span class="meta"><span class="kind tint-${tint}">${esc(label)}</span><span class="tertiary">·</span>${avatarImage(pull.avatar)}<span class="actor">${esc(pull.author)}</span>
-          <span class="spacer"></span>${flag ? `<span class="review-flag${alert ? ' alert' : ''}">${alert ? icon('arrowUp') : ''}${esc(flag)}</span>` : ''}</span>
+          <span class="spacer"></span>${flag ? `<span class="review-flag${alert ? ' alert' : ''}" title="${esc(flag)}">${alert ? icon('arrowUp') : ''}<span class="flag-text">${esc(flag)}</span></span>` : ''}</span>
       </span></button></div>`;
 }
 
@@ -593,7 +593,7 @@ function renderReviews() {
     : { kind: 'prOpened', label: t('Not reviewed yet'), time: pull.updatedAt })).join('');
   const done = reviewed.map((review) => {
     const [kind, label] = REVIEW_STYLE[review.state] || REVIEW_STYLE.COMMENTED;
-    const flag = review.newCommits ? t('New commits since your review') : review.closedAs === 'merged' ? t('Merged') : review.closedAs === 'closed' ? t('Closed') : '';
+    const flag = review.newCommits ? t('New commits') : review.closedAs === 'merged' ? t('Merged') : review.closedAs === 'closed' ? t('Closed') : '';
     return reviewRow(review, { kind, label: t(label), time: review.at, flag, alert: review.newCommits });
   }).join('');
   $('#reviews').innerHTML = `

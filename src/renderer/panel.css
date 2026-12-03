@@ -335,7 +335,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 .mention .icon { width: 11px; height: 11px; }
 
 /* 내 리뷰 */
-.review-flag { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.review-flag { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; min-width: 0; }
+.review-flag .icon { flex: none; }
+/* 긴 로그인·영어 문구로 자리가 모자라면 줄 밖으로 밀지 않고 줄임표로 자른다. */
+.flag-text { overflow: hidden; text-overflow: ellipsis; }
 /* 리뷰한 뒤 새 커밋이 들어왔으면 다시 볼 것으로 눈에 띄게. */
 .review-flag.alert { color: var(--orange); font-weight: 600; }
 .review-flag .icon { width: 11px; height: 11px; }

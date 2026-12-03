@@ -25,7 +25,7 @@ test('내 리뷰: 리뷰할 수 있는 PR과 내가 리뷰한 PR을 보이고 Es
   assert.match(await window.locator('#reviews section[data-section="reviewable"] .kind').first().textContent(), /Review requested/);
   assert.deepEqual(await titles('reviewed'), ['Spacing scale v2', 'Return 429 with Retry-After', 'Prefetch search results on hover']);
   const flags = await window.locator('#reviews section[data-section="reviewed"] .row-wrap').evaluateAll((rows) => rows.map((row) => row.querySelector('.review-flag')?.textContent || ''));
-  assert.deepEqual(flags, ['New commits since your review', '', 'Merged']);
+  assert.deepEqual(flags, ['New commits', '', 'Merged']);
   assert.equal(await window.locator('#reviews .review-flag.alert').count(), 1);
   await screenshot(window, 'reviews-light');
 

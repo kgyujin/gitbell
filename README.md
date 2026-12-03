@@ -99,12 +99,12 @@ Above the list, **N new since you last looked** counts what arrived since you la
 
 ### My reviews
 
-<img src="docs/readme/reviews-en.png" alt="My reviews: pull requests you can review, with the review request first, then pull requests you reviewed, one flagged with New commits since your review" width="360" align="right">
+<img src="docs/readme/reviews-en.png" alt="My reviews: pull requests you can review, with the review request first, then pull requests you reviewed, one flagged with New commits" width="360" align="right">
 
 The eye button in the header opens **My reviews**, a quick way to keep track of your review work:
 
 - **Pull requests you can review.** Open pull requests by others that you haven't reviewed yet. Drafts are left out, and the ones where your review is requested come first.
-- **Pull requests you reviewed.** Your last 30 days of reviews, with where you left them (approved, changes requested, commented). When new commits arrive after your review, it says **New commits since your review** so you know to look again. Merged and closed ones are marked too.
+- **Pull requests you reviewed.** Your last 30 days of reviews, with where you left them (approved, changes requested, commented). When new commits arrive after your review, it says **New commits** so you know to look again. Merged and closed ones are marked too.
 
 Like Waiting on you, it uses only what GitBell already reads on each check (the 30 most recently updated pull requests in each repository and the reviews on the ones that changed), so it costs no extra API calls and uses no AI. GitBell learns about a review once it sees that pull request change.
 
