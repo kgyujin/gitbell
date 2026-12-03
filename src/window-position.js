@@ -6,10 +6,11 @@ const MARGIN = 8;
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 
 /**
- * @param {{trayBounds: {x,y,width,height}, size: {width,height}, workArea: {x,y,width,height}}} input
+ * @param {{trayBounds: {x,y,width,height}, size: {width,height}, workArea: {x,y,width,height}, displayBounds?: {x,y,width,height}}} input
+ *   displayBounds: 화면 전체. 작업 표시줄을 자동으로 숨기면 작업 영역이 화면 전체와 같아, 트레이가 붙은 가장자리를 이것으로 고른다.
  * @returns {{x: number, y: number}}
  */
-function panelPosition({ trayBounds, size, workArea }) {
+function panelPosition({ trayBounds, size, workArea, displayBounds = workArea }) {
   const minX = workArea.x + MARGIN;
   const maxX = workArea.x + workArea.width - size.width - MARGIN;
   const minY = workArea.y + MARGIN;
@@ -20,12 +21,22 @@ function panelPosition({ trayBounds, size, workArea }) {
   }
   const centerX = trayBounds.x + trayBounds.width / 2;
   const centerY = trayBounds.y + trayBounds.height / 2;
-  const isVerticalTaskbar = centerX < workArea.x || centerX > workArea.x + workArea.width;
-  if (isVerticalTaskbar) {
-    return { x: Math.round(clamp(centerX - size.width / 2, minX, maxX)), y: Math.round(clamp(centerY - size.height / 2, minY, maxY)) };
+  // 작업 표시줄은 트레이에서 가장 가까운 화면 가장자리에 있다. 패널은 트레이에서 그 반대쪽으로 띄운다.
+  const outside = (value, start, length) => value < start || value > start + length;
+  const distance = {
+    left: centerX - displayBounds.x,
+    right: displayBounds.x + displayBounds.width - centerX,
+    top: centerY - displayBounds.y,
+    bottom: displayBounds.y + displayBounds.height - centerY,
+  };
+  // 작업 영역 밖의 트레이(자동 숨김이 아닌 작업 표시줄)는 그 방향이 확실하다.
+  const vertical = outside(centerX, workArea.x, workArea.width)
+    || (!outside(centerY, workArea.y, workArea.height) && Math.min(distance.left, distance.right) < Math.min(distance.top, distance.bottom));
+  if (vertical) {
+    const x = distance.left < distance.right ? trayBounds.x + trayBounds.width + MARGIN : trayBounds.x - size.width - MARGIN;
+    return { x: Math.round(clamp(x, minX, maxX)), y: Math.round(clamp(centerY - size.height / 2, minY, maxY)) };
   }
-  const isTopTaskbar = centerY < workArea.y + workArea.height / 2;
-  const y = isTopTaskbar ? trayBounds.y + trayBounds.height + MARGIN : trayBounds.y - size.height - MARGIN;
+  const y = distance.top < distance.bottom ? trayBounds.y + trayBounds.height + MARGIN : trayBounds.y - size.height - MARGIN;
   return { x: Math.round(clamp(centerX - size.width / 2, minX, maxX)), y: Math.round(clamp(y, minY, maxY)) };
 }
 

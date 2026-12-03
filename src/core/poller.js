@@ -149,14 +149,44 @@ async function collect(api, repos, sinceFor, config) {
 
 async function snapshot(api, repo, since, config = WatchState.DEFAULT_CONFIG) {
   const [pulls, reviewComments, issueComments, activity] = await Promise.all([
-    api.get(`repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=30`),
+    api.get(`repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=30`, { slim: slimPulls }),
     api.get(`repos/${repo}/pulls/comments?since=${since}&sort=created&direction=desc&per_page=100`),
     api.get(`repos/${repo}/issues/comments?since=${since}&sort=created&direction=desc&per_page=100`),
     api.get(`repos/${repo}/activity?per_page=50`),
   ]);
   const updated = pulls.filter((pull) => pull.updated_at && Date.parse(pull.updated_at) >= Date.parse(since));
-  const reviewsByPR = await reviewsFor(api, repo, updated.map((pull) => pull.number), config);
+  // 리뷰를 남기면 PR의 updated_at이 바뀐다. 지난 확인 뒤로 바뀌지 않은 PR은 그때 읽은 리뷰를 그대로 쓴다
+  // (바뀐 PR은 겹쳐 읽는 시간 동안 확인마다 다시 읽혀, GraphQL 요청이 활동보다 몇 배 많았다).
+  const reviewsByPR = {};
+  const changed = [];
+  for (const pull of updated) {
+    const known = api.recall ? api.recall(reviewKey(repo, pull)) : undefined;
+    if (known) reviewsByPR[pull.number] = known;
+    else changed.push(pull);
+  }
+  const fetched = await reviewsFor(api, repo, changed.map((pull) => pull.number), config);
+  for (const pull of changed) {
+    reviewsByPR[pull.number] = fetched[pull.number] || [];
+    if (api.remember) api.remember(reviewKey(repo, pull), reviewsByPR[pull.number]);
+  }
   return { pulls, reviewsByPR, reviewComments, issueComments, activity };
+}
+
+const reviewKey = (repo, pull) => `reviews:${repo}#${pull.number}@${pull.updated_at}`;
+
+/**
+ * PR 목록에서 GitBell이 쓰는 값만 남긴다. PR 하나가 16KB쯤이라(본문·저장소 정보) 30개를 그대로 보관하면
+ * 저장소마다 0.5MB였다. 응답 보관소에는 이 작은 모양으로 넣는다.
+ */
+function slimPulls(pulls) {
+  if (!Array.isArray(pulls)) return pulls;
+  return pulls.map((pull) => ({
+    number: pull.number, title: pull.title, html_url: pull.html_url,
+    created_at: pull.created_at, updated_at: pull.updated_at, merged_at: pull.merged_at, closed_at: pull.closed_at,
+    merge_commit_sha: pull.merge_commit_sha,
+    user: pull.user ? { login: pull.user.login, avatar_url: pull.user.avatar_url } : null,
+    head: pull.head ? { ref: pull.head.ref, repo: pull.head.repo ? { full_name: pull.head.repo.full_name } : null } : null,
+  }));
 }
 
 /**
@@ -259,4 +289,4 @@ function isTemporary(error) {
   return error.kind === 'http' && error.status >= 500;
 }
 
-module.exports = { refresh, collect, snapshot, reviewsFor, restReview, resolvePush, resolvePushDetail, isTemporary, iso, sinceTime };
+module.exports = { refresh, collect, snapshot, slimPulls, reviewsFor, restReview, resolvePush, resolvePushDetail, isTemporary, iso, sinceTime };

@@ -62,13 +62,17 @@ const autostart = process.platform === 'linux' ? linuxAutostart({
 
 function getLaunchAtLogin() {
   if (autostart) return autostart.isEnabled();
-  return app.getLoginItemSettings(loginItem()).openAtLogin;
+  const settings = app.getLoginItemSettings(loginItem());
+  // Windows는 작업 관리자의 '시작 앱'에서 끌 수 있다. 그때는 등록돼 있어도 켜지지 않으니 꺼짐으로 보인다.
+  if (isWindows && typeof settings.executableWillLaunchAtLogin === 'boolean') return settings.executableWillLaunchAtLogin;
+  return settings.openAtLogin;
 }
 
 function setLaunchAtLogin(on) {
   if (isDemo) return;
   if (autostart) autostart.setEnabled(on);
-  else app.setLoginItemSettings(loginItem(on));
+  // Windows: 작업 관리자에서 꺼 둔 것도 다시 켠다(enabled).
+  else app.setLoginItemSettings(isWindows ? { ...loginItem(on), enabled: on } : loginItem(on));
 }
 
 // 이미 실행 중이면 그쪽이 second-instance로 받아 패널을 연다.
@@ -92,6 +96,10 @@ let lastHiddenAt = 0;
 let quitting = false;
 let lastTrayKey = '';
 let lastTrayToolTip = '';
+/** 패널을 연 때의 트레이 자리. 열린 동안 높이가 바뀌어도 이 자리를 기준으로 둔다(showPanel). */
+let panelAnchor = null;
+/** 연결 안내를 이번 실행에서 한 번 띄웠는지. */
+let shownOnboarding = false;
 /** 확인 사이에 이어 쓰는 GitHub 응답(조건부 요청용). 토큰이 바뀌면 스스로 비운다. */
 const responseCache = createResponseCache();
 /** 패널이 숨어 있는 동안 화면 자료가 바뀌었는지. 열 때 한 번만 보낸다(sendView). */
@@ -137,6 +145,7 @@ function start() {
   model.onChange(() => {
     sendView();
     updateTray();
+    showOnboardingOnce();
   });
   nativeTheme.on('updated', () => {
     lastTrayKey = '';
@@ -197,6 +206,9 @@ function hidePanel() {
 }
 
 function showPanel() {
+  // Windows에서 트레이 아이콘이 ^(숨겨진 아이콘) 안에 있으면, 그 창이 닫힌 뒤 트레이 위치가 0이나 ^ 단추로 바뀐다.
+  // 열 때의 자리를 기억해 두고 열린 동안에는 그 자리를 쓴다(높이가 바뀔 때 패널이 튀지 않게).
+  panelAnchor = workAreaNearTray();
   positionPanel();
   if (viewStale && !panel.webContents.isLoading()) {
     viewStale = false;
@@ -217,18 +229,22 @@ function togglePanel() {
 function workAreaNearTray() {
   const bounds = tray ? tray.getBounds() : { x: 0, y: 0, width: 0, height: 0 };
   const point = bounds.width ? { x: bounds.x, y: bounds.y } : screen.getCursorScreenPoint();
-  return { bounds, workArea: screen.getDisplayNearestPoint(point).workArea };
+  const display = screen.getDisplayNearestPoint(point);
+  return { bounds, workArea: display.workArea, displayBounds: display.bounds };
 }
 
+/** 패널이 열려 있으면 연 때의 트레이 자리, 아니면 지금 자리. */
+const panelPlace = () => (panel.isVisible() && panelAnchor) || workAreaNearTray();
+
 function positionPanel() {
-  const { bounds, workArea } = workAreaNearTray();
+  const { bounds, workArea, displayBounds } = panelPlace();
   const [width, height] = panel.getSize();
-  const { x, y } = panelPosition({ trayBounds: bounds, size: { width, height }, workArea });
+  const { x, y } = panelPosition({ trayBounds: bounds, size: { width, height }, workArea, displayBounds });
   panel.setPosition(x, y);
 }
 
 function maxPanelHeight() {
-  return workAreaNearTray().workArea.height - 2 * MARGIN;
+  return panelPlace().workArea.height - 2 * MARGIN;
 }
 
 /** 내용 높이에 맞춰 패널 높이를 바꾼다(화면보다 커지지 않게). */
@@ -254,12 +270,25 @@ function sendView() {
   panel.webContents.send('view', model.viewModel());
 }
 
+/**
+ * 연결되지 않았으면(토큰 없음) 실행할 때 연결 안내를 한 번 띄운다. 처음 설치하면 트레이 아이콘만 생겨서
+ * (Windows 11은 그 아이콘마저 ^ 안에 숨긴다) 아무것도 뜨지 않은 것처럼 보였다.
+ */
+function showOnboardingOnce() {
+  if (shownOnboarding || isDemo || !model.problem || model.problem.type !== 'noToken') return;
+  shownOnboarding = true;
+  if (panel.webContents.isLoading()) panel.webContents.once('did-finish-load', () => showPanel());
+  else showPanel();
+}
+
 // MARK: 트레이
 
 function createTray() {
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
   tray.setToolTip('GitBell');
   tray.on('click', togglePanel);
+  // Windows에서는 트레이 아이콘을 두 번 누르는 사람이 많다. 두 번째 누름이 패널을 닫지 않고 열어 둔다.
+  if (!isMac) tray.on('double-click', () => showPanel());
   const menu = Menu.buildFromTemplate([
     { label: l10n.t('Open GitBell'), click: () => showPanel() },
     { label: l10n.t('Refresh'), click: () => model.refresh({ readAll: true }) },

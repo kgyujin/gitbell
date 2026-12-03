@@ -40,6 +40,8 @@ function detectRateLimit({ status, remaining, reset, retryAfter, message = '', n
 function createResponseCache({ limit = 200, byteLimit = 8 * 1024 * 1024 } = {}) {
   /** 주소 → {etag, text}. Map은 넣은 순서를 지켜, 맨 앞이 가장 오래 안 쓴 것이다. */
   const entries = new Map();
+  /** 응답이 아닌 작은 값(PR의 리뷰 등). 키 → 값, 맨 앞이 가장 오래된 것. */
+  const memo = new Map();
   let currentToken = null;
   let totalBytes = 0;
   /** 마지막 응답이 알려 준 남은 API 한도(x-ratelimit-remaining). 304도 알려 준다. */
@@ -54,7 +56,14 @@ function createResponseCache({ limit = 200, byteLimit = 8 * 1024 * 1024 } = {}) 
       if (token === currentToken) return;
       currentToken = token;
       entries.clear();
+      memo.clear();
       totalBytes = 0;
+    },
+    recall(key) { return memo.get(key); },
+    remember(key, value) {
+      memo.delete(key);
+      memo.set(key, value);
+      while (memo.size > limit * 2) memo.delete(memo.keys().next().value);
     },
     get(key, token = currentToken) {
       const entry = token === currentToken ? entries.get(key) : null;
@@ -93,7 +102,19 @@ function createGitHubAPI({ token, baseURL = 'https://api.github.com/', fetch: fe
   return {
     /** 마지막 응답이 알려 준 남은 API 한도. 모르면 null. */
     remaining() { return cache ? cache.remaining : null; },
-    async get(path) {
+    /** 확인 사이에 이어 쓰는 값(보관소가 없으면 기억하지 않는다). 토큰이 바뀌면 잊는다. */
+    recall(key) {
+      if (!cache) return undefined;
+      cache.use(token);
+      return cache.recall(key);
+    },
+    remember(key, value) {
+      if (!cache) return;
+      cache.use(token);
+      cache.remember(key, value);
+    },
+    /** @param {{slim?: (body: any) => any}} [options] slim: 쓰는 값만 남겨 돌려주고 그 모양으로 보관한다. */
+    async get(path, { slim = null } = {}) {
       // 토큰이 바뀌었으면 보관소를 비운다(만드는 쪽이 따로 챙기지 않아도 다른 계정의 응답을 쓰지 않는다).
       if (cache) cache.use(token);
       const url = new URL(path, base);
@@ -123,10 +144,10 @@ function createGitHubAPI({ token, baseURL = 'https://api.github.com/', fetch: fe
       }
       const text = await response.text();
       if (response.status < 200 || response.status >= 300) throw failure(response, text);
-      const body = JSON.parse(text);
+      const body = slim ? slim(JSON.parse(text)) : JSON.parse(text);
       // 테스트용 가짜 응답에는 headers가 없을 수 있어 막아 둔다.
       const etag = response.headers && typeof response.headers.get === 'function' ? response.headers.get('etag') : null;
-      if (cache && etag && isReusable(path)) cache.set(key, { etag, text }, token);
+      if (cache && etag && isReusable(path)) cache.set(key, { etag, text: slim ? JSON.stringify(body) : text }, token);
       return body;
     },
     /** 본문 없는 PATCH(알림 스레드 읽음 표시 등). 성공하면 아무것도 돌려주지 않는다. */

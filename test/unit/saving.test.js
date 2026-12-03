@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const Poller = require('../../src/core/poller');
-const { GitHubError, createGitHubAPI } = require('../../src/core/github-api');
+const { GitHubError, createGitHubAPI, createResponseCache } = require('../../src/core/github-api');
 const { DEFAULT_CONFIG } = require('../../src/core/watch-state');
 
 const node = (id, state, login, typename = 'User') => ({
@@ -70,4 +70,56 @@ test('GraphQL 클라이언트: POST로 보내고, 한도 초과·오류·일부 
   await assert.rejects(createGitHubAPI({ token: 't', fetch: reply(200, { errors: [{ message: 'bad query' }] }) }).graphql('q'),
     { kind: 'http', message: 'bad query' });
   await assert.rejects(createGitHubAPI({ token: 't', fetch: reply(401, {}) }).graphql('q'), { kind: 'unauthorized' });
+});
+
+/** 실제 GitHub 클라이언트(응답 보관소 포함) + 저장소 하나를 흉내 내는 fetch. */
+function cachedAPI(world) {
+  const cache = createResponseCache();
+  const fetch = async (url, options = {}) => {
+    const u = new URL(url);
+    const headers = new Map();
+    if (options.method === 'POST') {
+      world.graphql += 1;
+      const pull = { reviews: { nodes: world.reviews } };
+      return { status: 200, headers, text: async () => JSON.stringify({ data: { repository: { p1: pull } } }) };
+    }
+    world.sizes[u.pathname] = 0;
+    const body = u.pathname.endsWith('/pulls') ? world.pulls : [];
+    const text = JSON.stringify(body);
+    headers.set('etag', `"${text.length}-${world.pulls[0].updated_at}"`);
+    world.sizes[u.pathname] = text.length;
+    return { status: 200, headers, text: async () => text };
+  };
+  return { cache, api: () => createGitHubAPI({ token: 't', fetch, cache }) };
+}
+
+test('리뷰: PR이 그대로면(updated_at이 같으면) 다음 확인에서 리뷰를 다시 묻지 않는다', async () => {
+  const big = 'x'.repeat(20000);
+  const world = {
+    graphql: 0, sizes: {}, reviews: [node(11, 'APPROVED', 'amy')],
+    pulls: [{ number: 1, title: 'PR', html_url: 'https://github.com/o/r/pull/1', body: big, base: { repo: { description: big } },
+      created_at: '2026-11-09T05:00:00Z', updated_at: '2026-11-09T05:50:00Z', merged_at: null, closed_at: null, merge_commit_sha: null,
+      user: { login: 'amy', avatar_url: 'a', bio: big }, head: { ref: 'b', repo: { full_name: 'o/r', description: big } } }],
+  };
+  const { cache, api } = cachedAPI(world);
+  const since = '2026-11-09T05:40:00Z';
+  const first = await Poller.snapshot(api(), 'o/r', since);
+  const second = await Poller.snapshot(api(), 'o/r', since);
+  assert.equal(world.graphql, 1, '같은 PR의 리뷰는 한 번만 읽는다');
+  assert.deepEqual(second.reviewsByPR, first.reviewsByPR);
+  assert.equal(second.reviewsByPR[1][0].user.login, 'amy');
+
+  // 새 리뷰가 달리면 PR의 updated_at이 바뀌어 다시 읽는다.
+  world.reviews = [...world.reviews, node(12, 'APPROVED', 'bob')];
+  world.pulls[0] = { ...world.pulls[0], updated_at: '2026-11-09T05:55:00Z' };
+  const third = await Poller.snapshot(api(), 'o/r', since);
+  assert.equal(world.graphql, 2);
+  assert.equal(third.reviewsByPR[1].length, 2);
+
+  // PR 목록은 쓰는 값만 보관한다(본문·저장소 정보는 버린다).
+  assert.ok(world.sizes['/repos/o/r/pulls'] > 60000);
+  assert.ok(cache.size > 0);
+  assert.deepEqual(Object.keys(third.pulls[0]).sort(),
+    ['closed_at', 'created_at', 'head', 'html_url', 'merge_commit_sha', 'merged_at', 'number', 'title', 'updated_at', 'user']);
+  assert.deepEqual(third.pulls[0].head, { ref: 'b', repo: { full_name: 'o/r' } });
 });

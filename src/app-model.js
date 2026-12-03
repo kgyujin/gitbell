@@ -27,6 +27,8 @@ const UNDO_MS = 8000;
 const UPDATE_CHECK_MINUTES = 60;
 /** 찾은 토큰을 다시 찾지 않고 쓰는 시간(currentToken). */
 const TOKEN_REUSE_MS = 30 * 60 * 1000;
+/** 확인 시각만 바뀐 상태도 이만큼 지나면 저장한다. */
+const CHECKED_SAVE_MS = 30 * 60 * 1000;
 const URLS = Object.freeze({
   notifications: 'https://github.com/notifications',
   tokenCreation: 'https://github.com/settings/tokens/new?scopes=repo,notifications,read:org&description=GitBell',
@@ -291,7 +293,7 @@ class AppModel {
       // GitHub에서 읽은 PR·이슈의 활동은 GitBell에서도 읽음으로 바꾼다(알림 센터의 알림도 지운다).
       const readOnGitHub = WatchState.applyGitHubReads(this.state, result.newEvents.map((event) => event.id));
       if (readOnGitHub.length && this.deps.notifier.dismiss) this.deps.notifier.dismiss(readOnGitHub, false);
-      this.saveState();
+      this.saveCheckedState();
       // 기록이 넘쳐 목록에서 빠진 안 읽은 항목의 알림은 알림 센터에서도 지운다(누를 곳이 없는 알림이 남지 않게).
       const kept = new Set(this.state.history.map((e) => e.id));
       const dropped = [...unreadBefore].filter((id) => !kept.has(id));
@@ -721,6 +723,20 @@ class AppModel {
     } catch (error) {
       console.error('GitBell: could not save state', error);
     }
+  }
+
+  /**
+   * 확인 뒤 저장. 확인할 때마다(2분) 수백 KB 파일을 다시 쓰지 않게, 확인 시각과 본 항목만 바뀌었으면 30분에 한 번만 쓴다.
+   * 그 사이에 앱이 꺼지면 다음에 조금 더 앞부터 다시 읽을 뿐이다(본 항목은 기록·알림과 함께 바뀌면 저장된다).
+   */
+  saveCheckedState() {
+    const { lastChecked, lastRead, checkedRepos, seen, ...rest } = this.state;
+    const signature = JSON.stringify(rest);
+    const now = Date.parse(this.deps.now());
+    if (signature === this.checkedSignature && now - this.checkedSavedAt < CHECKED_SAVE_MS) return;
+    this.saveState();
+    this.checkedSignature = signature;
+    this.checkedSavedAt = now;
   }
 
   saveSettings() {
