@@ -63,6 +63,7 @@ test('연결부터 새 활동까지', async (t) => {
     await window.locator('#tokenInput').fill(TOKEN);
     await window.locator('#tokenSave').click();
     await window.waitForSelector('#tokenError:not([hidden])');
+    assert.match(await window.locator('#tokenError').textContent(), /keyring/, '다시 해도 안 되니 키링을 안내한다');
     assert.equal(fs.existsSync(path.join(dataDir, 'token.bin')), false, '평문으로 남기지 않는다');
     await useTestKeyOnLinux(app);
   }

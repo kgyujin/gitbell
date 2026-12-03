@@ -66,3 +66,18 @@ test('설치기: 버전·도움말을 보이고, 모르는 명령은 실패한�
   assert.match(run('help').stdout, /npx gitbell uninstall --purge/);
   assert.equal(run('nope').status, 1);
 });
+
+test('설치기: 받은 파일을 Release의 sha256과 맞춰 보고, 다르면 설치하지 않는다', (t) => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const crypto = require('node:crypto');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitbell-verify-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.mock.method(console, 'log', () => {});
+  const file = path.join(dir, 'GitBell.exe');
+  fs.writeFileSync(file, 'installer');
+  const digest = `sha256:${crypto.createHash('sha256').update('installer').digest('hex')}`;
+  assert.equal(installer.verify('0.6.5', 'GitBell.exe', file, digest), true);
+  assert.throws(() => installer.verify('0.6.5', 'GitBell.exe', file, `sha256:${'0'.repeat(64)}`), /does not match|다릅니다/);
+  assert.equal(installer.verify('0.6.5', 'GitBell.exe', file, null), false, 'Release 정보를 못 읽으면 확인 없이 계속');
+});

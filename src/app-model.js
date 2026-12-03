@@ -885,6 +885,8 @@ class AppModel {
       /** 문제 안내 옆에 '설정 열기'를 붙일지(토큰 문제는 설정에서 고친다). */
       problemOpensSettings: isExpired,
       tokenSaveFailed: this.tokenSaveFailed,
+      /** 저장 실패 까닭: 암호화할 수 없음(Linux 키링 없음)이면 다시 해도 소용없어 다른 안내를 보인다. */
+      tokenCannotEncrypt: this.tokenSaveFailed && typeof this.deps.tokens.canEncrypt === 'function' && !this.deps.tokens.canEncrypt(),
       readUndo: this.readUndo ? { text: l10n.format('Marked %lld items as read', this.readUndo.ids.length), stamp: this.readUndo.stamp } : null,
       settings: {
         refreshMinutes: this.settings.refreshMinutes,

@@ -141,6 +141,7 @@
 "Remove saved token" = "저장한 토큰 지우기";
 "Save" = "저장";
 "Couldn't save the token. Try again." = "토큰을 저장하지 못했습니다. 다시 시도하세요.";
+"There is no keyring to encrypt the token. Install or unlock GNOME Keyring or KWallet, or sign in with gh auth login." = "토큰을 암호화할 키링이 없습니다. GNOME Keyring이나 KWallet을 설치하거나 잠금을 푼 뒤 다시 하거나, gh auth login으로 로그인하세요.";
 "Create a token on GitHub (repo, notifications, read:org)" = "GitHub에서 토큰 만들기 (repo, notifications, read:org)";
 
 /* 처음 연결 */

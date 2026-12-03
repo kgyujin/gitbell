@@ -10,6 +10,7 @@
 'use strict';
 
 const { spawn, spawnSync } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -104,7 +105,39 @@ function download(version, dir) {
       t(`Check your connection, or download it from https://github.com/${REPO}/releases/tag/v${version}`,
         `인터넷 연결을 확인하거나 https://github.com/${REPO}/releases/tag/v${version} 에서 직접 받으세요.`));
   }
+  verify(version, asset, file);
   return file;
+}
+
+/** GitHub Release가 알려 주는 파일의 sha256('sha256:…'). 알 수 없으면 null. */
+function releaseDigest(version, asset) {
+  const result = run(systemTool('curl'), ['-fsSL', '--proto', '=https', '--max-time', '20',
+    '-H', 'Accept: application/vnd.github+json', `https://api.github.com/repos/${REPO}/releases/tags/v${version}`]);
+  if (result.status !== 0) return null;
+  try {
+    const found = JSON.parse(result.stdout).assets.find((item) => item.name === asset);
+    return found && typeof found.digest === 'string' ? found.digest : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 받은 파일이 Release에 올린 파일과 같은지 sha256으로 확인한다. 다르면 설치하지 않는다.
+ * Release 정보를 읽지 못하면(API 한도 등) 확인하지 못했다고 알리고 계속한다.
+ */
+function verify(version, asset, file, digest = releaseDigest(version, asset)) {
+  if (!digest) {
+    console.log(dim(t('  Could not check the file against the release (continuing).', '  Release 정보로 파일을 확인하지 못했습니다(계속 진행).')));
+    return false;
+  }
+  const actual = `sha256:${crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')}`;
+  if (actual !== digest.toLowerCase()) {
+    throw new InstallError(t(`${asset} does not match the release. Not installing it.`, `${asset}이 Release의 파일과 다릅니다. 설치하지 않습니다.`),
+      t(`Try again, or download it from https://github.com/${REPO}/releases/tag/v${version}`,
+        `다시 시도하거나 https://github.com/${REPO}/releases/tag/v${version} 에서 직접 받으세요.`));
+  }
+  return true;
 }
 
 function withTempDir(work) {
@@ -147,11 +180,26 @@ function installMac(version) {
     if (attach.status !== 0) throw new InstallError(t('Could not open the disk image.', '디스크 이미지를 열지 못했습니다.'), attach.stderr);
     try {
       step(t(`Installing to ${target}`, `${target}에 설치하는 중`));
-      quitMacApp();
       fs.mkdirSync(path.dirname(target), { recursive: true });
-      remove(target);
-      const copy = run('ditto', [path.join(mount, 'GitBell.app'), target]);
-      if (copy.status !== 0) throw new InstallError(t(`Could not copy GitBell to ${target}.`, `${target}에 복사하지 못했습니다.`), copy.stderr);
+      // 새 앱을 옆에 다 복사한 뒤에 예전 앱과 바꾼다(복사가 실패해도 쓰던 앱이 남는다).
+      const staged = `${target}.new`;
+      remove(staged);
+      const copy = run('ditto', [path.join(mount, 'GitBell.app'), staged]);
+      if (copy.status !== 0) {
+        remove(staged);
+        throw new InstallError(t(`Could not copy GitBell to ${path.dirname(target)}.`, `${path.dirname(target)}에 복사하지 못했습니다.`),
+          t('If another user installed it there, delete GitBell.app in Finder and run this again.',
+            '다른 사용자가 설치한 앱이면 Finder에서 GitBell.app을 지운 뒤 다시 실행하세요.'));
+      }
+      quitMacApp();
+      try {
+        remove(target);
+        fs.renameSync(staged, target);
+      } catch (error) {
+        remove(staged);
+        throw new InstallError(t(`Could not replace ${target}.`, `${target}을 바꾸지 못했습니다.`),
+          `${error.code || error.message} — ${t('delete GitBell.app in Finder and run this again.', 'Finder에서 GitBell.app을 지운 뒤 다시 실행하세요.')}`);
+      }
     } finally {
       run('hdiutil', ['detach', '-quiet', '-force', mount]);
     }
@@ -364,4 +412,4 @@ function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { main, install, uninstall, assetName, assetURL, windowsPaths, removeLegacyWindows, LINUX, MAC };
+module.exports = { main, install, uninstall, assetName, assetURL, windowsPaths, removeLegacyWindows, verify, LINUX, MAC };

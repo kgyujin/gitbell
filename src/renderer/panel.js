@@ -296,7 +296,9 @@ function placeTokenField() {
     tokenField.querySelector('#tokenLink').innerHTML = esc(t('Create a token on GitHub (repo, notifications, read:org)')) + icon('external');
     const error = tokenField.querySelector('#tokenError');
     error.hidden = !view.tokenSaveFailed;
-    error.textContent = t("Couldn't save the token. Try again.");
+    error.textContent = view.tokenCannotEncrypt
+      ? t('There is no keyring to encrypt the token. Install or unlock GNOME Keyring or KWallet, or sign in with gh auth login.')
+      : t("Couldn't save the token. Try again.");
   } else {
     tokenField.remove();
   }
