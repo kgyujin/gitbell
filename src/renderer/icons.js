@@ -1,5 +1,5 @@
 // 패널에 쓰는 선 아이콘(24×24, stroke). 외부 글꼴·파일 없이 SVG로 그린다.
-// 로고(catBell) 말고는 Kubai Icons 선형 세트(https://github.com/kubai087/kubai-icons)를 선 굵기 2로 옮겼다.
+// Kubai Icons 선형 세트(https://github.com/kubai087/kubai-icons)를 선 굵기 2로 옮겼다(로고는 panel.js의 brandLogo).
 // 층마다 data-l이 있어 panel.css가 단추에 마우스를 올릴 때 그 층만 움직인다.
 //
 // Kubai Icons — MIT License
@@ -19,7 +19,6 @@
 
 const ICON_PATHS = {
   /** GitBell 로고: 종 위에 고양이 귀(앱 아이콘·트레이와 같은 모양). */
-  catBell: '<path d="M7.4 4.4 7.2.8l3.1 1.5zM16.6 4.4l.2-3.6-3.1 1.5z" fill="currentColor" stroke-width="1"/><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   bell: '<g data-l="all"><g data-l="body"><path d="M6 10C6 6.686 8.686 4 12 4L12 4C15.314 4 18 6.686 18 10L18 15L6 15Z"/></g><g data-l="rim"><path d="M4 15L20 15"/></g><g data-l="clapper"><path d="M10 18.6C10 18.529 10 18.293 10.146 18.146C10.293 18 10.528 18 10.6 18L13.4 18C13.472 18 13.707 18 13.854 18.146C14 18.293 14 18.529 14 18.6L14 19C14 20.105 13.105 21 12 21L12 21C10.895 21 10 20.105 10 19Z" fill="currentColor" stroke="none"/></g></g>',
   search: '<g data-l="all"><g data-l="lens"><path d="M4 10A6 6 0 1 1 16 10A6 6 0 1 1 4 10Z"/></g><g data-l="handle"><path d="M14.243 14.243L20 20"/></g></g>',
   checkCircle: '<g data-l="all"><g data-l="ring"><path d="M3 12A9 9 0 1 1 21 12A9 9 0 1 1 3 12Z"/></g><g data-l="check"><path d="M7.652 12.385L10.705 15.438L16.348 9.24" pathLength="1"/></g></g>',
