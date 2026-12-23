@@ -31,6 +31,11 @@ const DEFAULT_CONFIG = Object.freeze({
    * 알림함에 오지 않는 활동(구독하지 않은 저장소의 댓글 등)은 이 간격 안에 잡힌다.
    */
   quietRecheck: 15 * 60 * 1000,
+  /**
+   * 새 신호를 본 저장소를 이어서 읽는 횟수(처음 읽은 것 포함). push·댓글이 신호보다 늦게 목록에 나타날 수 있어 한 번으로 끝내지 않는다.
+   * 신호가 overlap보다 오래됐으면 이어서 읽지 않는다.
+   */
+  signalReads: 3,
   /** API 한도가 이만큼 남지 않으면 미뤄도 되는 일(조용한 저장소 다시 읽기, push 커밋 제목)을 하지 않는다. */
   lowBudget: 300,
 });
@@ -41,6 +46,9 @@ const DEFAULT_CONFIG = Object.freeze({
  */
 /**
  * lastRead: 저장소마다 마지막으로 다 읽은 시각(ISO). 다음에 거기서부터 읽고, 바뀐 신호가 없으면 quietRecheck가 지날 때까지 읽지 않는다.
+ */
+/**
+ * signals: 저장소마다 마지막으로 읽을 때 본 바뀐 신호 {pushedAt, threadAt, reads}(repoSignals). 신호가 그대로면 다시 읽지 않는다.
  */
 /**
  * threads: 기록에 있는 PR·이슈의 GitHub 알림 스레드(읽음 동기화용). 키는 'owner/repo#번호'.
@@ -56,7 +64,7 @@ const DEFAULT_CONFIG = Object.freeze({
  * reviewsKnown: 목록에 있는 PR의 리뷰를 한 번 다 읽어 '내 리뷰'를 채운 저장소 {repo: 시각}(Poller.seedReviews).
  */
 function createState() {
-  return { version: CURRENT_VERSION, me: '', lastChecked: null, seen: {}, history: [], checkedRepos: [], retrySince: {}, lastRead: {}, threads: {},
+  return { version: CURRENT_VERSION, me: '', lastChecked: null, seen: {}, history: [], checkedRepos: [], retrySince: {}, lastRead: {}, signals: {}, threads: {},
     reviewRequests: {}, snoozed: {}, lastSeenAt: null, digestAt: null, missedWhileQuiet: [],
     openPulls: {}, myReviews: {}, reviewsKnown: {} };
 }
@@ -73,6 +81,7 @@ function migrated(state) {
     merged.retrySince = Object.fromEntries(Object.entries(merged.retrySince || {}).filter(([, value]) => valid(value)));
     merged.lastRead = Object.fromEntries(Object.entries(merged.lastRead || {}).filter(([, value]) => valid(value)));
     merged.threads = merged.threads && typeof merged.threads === 'object' ? merged.threads : {};
+    merged.signals = merged.signals && typeof merged.signals === 'object' ? merged.signals : {};
     // 0.7.0까지 있던 활동 차트의 날짜별 합계는 더 쓰지 않는다.
     delete merged.daily;
     delete merged.dailyStartedAt;
@@ -279,46 +288,69 @@ function unreadCount(state) {
 }
 
 /**
- * 자세히 읽을 저장소를 고른다. 최근 push가 있었거나 알림함에 since 이후 소식이 온 저장소.
- * 알림함은 push 없이 댓글·리뷰만 달린 저장소를 잡는다.
+ * 이번 확인에서 읽을 저장소를 고른다(RepoSelector.plan과 같은 규칙).
+ * - 바로 읽음: 새 신호(push, 알림함 소식)가 온 저장소, 지난번에 실패한 저장소, 처음 보는 활동 저장소.
+ * - 조금 뒤 읽음: 최근 push가 있었지만(activeWindow) 신호가 없는 저장소는 quietRecheck마다 한 번.
+ * - 알림함을 읽을 수 없으면(notifications가 null) 조용한 저장소도 매번 읽고, API 한도가 넉넉하지 않으면 미룬다.
  */
-function selectRepos(repos, notifications, { since, now, config = DEFAULT_CONFIG }) {
+function planRepos(repos, notifications, { lastRead = {}, signals = {}, retry = [], since, now, lowBudget = false, readAll = false,
+  config = DEFAULT_CONFIG }) {
   const activeSince = time(now) - config.activeWindow;
-  const selected = new Set(
-    repos
-      .filter((repo) => repo.archived !== true && repo.pushed_at != null && time(repo.pushed_at) >= activeSince)
-      .map((repo) => repo.full_name),
-  );
-  for (const thread of notifications) {
-    if (time(thread.updated_at) >= time(since)) selected.add(thread.repository.full_name);
+  const current = repoSignals(repos, notifications);
+  const selected = new Set(retry);
+  /** 새 신호가 왔는지. 기억한 신호가 없으면(예전 버전의 상태) 마지막으로 읽은 시각과 견준다. */
+  const isChanged = (name, key) => {
+    const read = lastRead[name];
+    if (read && signals[name]) return needsReading(current[name], signals[name], now, config);
+    return time(current[name][key]) >= (read ? time(read) - config.overlap : time(since));
+  };
+  for (const repo of repos) {
+    if (repo.archived === true || repo.pushed_at == null || time(repo.pushed_at) < activeSince) continue;
+    const read = lastRead[repo.full_name];
+    const due = !read || notifications == null || time(now) - time(read) >= config.quietRecheck;
+    // readAll: 사용자가 직접 새로고침했으면 조용한 저장소도 모두 지금 읽는다.
+    if (!read || readAll || (due && !lowBudget) || isChanged(repo.full_name, 'pushedAt')) selected.add(repo.full_name);
+  }
+  for (const [name, signal] of Object.entries(current)) {
+    if (signal.threadAt && isChanged(name, 'threadAt')) selected.add(name);
   }
   return [...selected].sort();
 }
 
-/**
- * 이번 확인에서 읽을 저장소를 고른다(RepoSelector.plan과 같은 규칙).
- * - 바로 읽음: 마지막으로 읽은 뒤 push가 있었거나 알림함 소식이 온 저장소, 지난번에 실패한 저장소, 처음 보는 활동 저장소.
- * - 조금 뒤 읽음: 최근 push가 있었지만(activeWindow) 신호가 없는 저장소는 quietRecheck마다 한 번.
- * - 알림함을 읽을 수 없으면(notifications가 null) 조용한 저장소도 매번 읽고, API 한도가 넉넉하지 않으면 미룬다.
- */
-function planRepos(repos, notifications, { lastRead = {}, retry = [], since, now, lowBudget = false, readAll = false, config = DEFAULT_CONFIG }) {
-  const activeSince = time(now) - config.activeWindow;
-  const selected = new Set(retry);
-  for (const repo of repos) {
-    if (repo.archived === true || repo.pushed_at == null || time(repo.pushed_at) < activeSince) continue;
-    const read = lastRead[repo.full_name];
-    if (!read) { selected.add(repo.full_name); continue; }
-    const changed = time(repo.pushed_at) > time(read) - config.overlap;
-    const due = notifications == null || time(now) - time(read) >= config.quietRecheck;
-    // readAll: 사용자가 직접 새로고침했으면 조용한 저장소도 모두 지금 읽는다.
-    if (changed || readAll || (due && !lowBudget)) selected.add(repo.full_name);
-  }
+/** 저장소마다 지금 보이는 바뀐 신호: 마지막 push 시각(pushedAt)과 알림함 소식 중 가장 새 시각(threadAt). */
+function repoSignals(repos, notifications) {
+  const signals = {};
+  const signalOf = (name) => (signals[name] ||= { pushedAt: null, threadAt: null });
+  for (const repo of repos) signalOf(repo.full_name).pushedAt = repo.pushed_at || null;
   for (const thread of notifications || []) {
-    const read = lastRead[thread.repository.full_name];
-    const from = read ? time(read) - config.overlap : time(since);
-    if (time(thread.updated_at) >= from) selected.add(thread.repository.full_name);
+    const signal = signalOf(thread.repository.full_name);
+    if (!(time(signal.threadAt) >= time(thread.updated_at))) signal.threadAt = thread.updated_at;
   }
-  return [...selected].sort();
+  return signals;
+}
+
+/** handled(지난번에 읽을 때 본 신호)보다 새 신호인지. 시각은 모두 GitHub이 준 것이라 이 PC 시계가 틀려도 맞다. */
+function isNewerSignal(signal, handled) {
+  return ['pushedAt', 'threadAt'].some((key) => signal[key] && !(time(signal[key]) <= time(handled[key])));
+}
+
+/** 새 신호가 왔거나, 막 온 신호를 아직 signalReads번 읽지 않았는지. */
+function needsReading(signal, handled, now, config) {
+  if (isNewerSignal(signal, handled)) return true;
+  const newest = Math.max(time(signal.pushedAt) || 0, time(signal.threadAt) || 0);
+  return handled.reads < config.signalReads && time(now) - newest < config.overlap;
+}
+
+/** 이번에 읽은 저장소(names)의 신호를 기억한다. 마지막으로 읽은 시각을 잊은 저장소는 신호도 잊는다. */
+function rememberSignals(state, current, names) {
+  const signals = Object.fromEntries(Object.entries(state.signals).filter(([name]) => state.lastRead[name]));
+  for (const name of names) {
+    const signal = current[name];
+    if (!signal) continue;
+    const handled = signals[name];
+    signals[name] = { ...signal, reads: handled && !isNewerSignal(signal, handled) ? handled.reads + 1 : 1 };
+  }
+  state.signals = signals;
 }
 
 // MARK: GitHub 읽음 동기화
@@ -438,6 +470,8 @@ module.exports = {
   threadsToMarkRead,
   markThreadReadOnGitHub,
   planRepos,
+  repoSignals,
+  rememberSignals,
   DEFAULT_CONFIG,
   createState,
   migrated,
@@ -453,5 +487,4 @@ module.exports = {
   adoptingReadMarks,
   update,
   unreadCount,
-  selectRepos,
 };

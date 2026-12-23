@@ -1021,7 +1021,7 @@ class AppModel {
    * 그 사이에 앱이 꺼지면 다음에 조금 더 앞부터 다시 읽을 뿐이다(본 항목은 기록·알림과 함께 바뀌면 저장된다).
    */
   saveCheckedState() {
-    const { lastChecked, lastRead, checkedRepos, seen, ...rest } = this.state;
+    const { lastChecked, lastRead, signals, checkedRepos, seen, ...rest } = this.state;
     const signature = JSON.stringify(rest);
     const now = Date.parse(this.deps.now());
     // 시계가 뒤로 돌아갔으면(now < 마지막 저장) 기다리지 않고 쓴다.

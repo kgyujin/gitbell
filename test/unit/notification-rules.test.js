@@ -101,7 +101,7 @@ test('안정성: 기록 상한에 바로 걸려 빠진 항목은 알리지 않�
 test('안정성: 계속 실패하는 push 커밋 제목은 몇 번 뒤 그만 읽는다', async () => {
   const api = { async get() { throw new GitHubError('http', 'Bad Gateway', 502); } };
   let push = { id: 'o/r#act:1', repo: 'o/r', kind: 'push', before: 'a', after: 'b', title: '', detailResolved: false };
-  for (let attempt = 0; attempt < 3; attempt += 1) push = (await Poller.resolvePushDetail(api, push)).event;
+  for (let attempt = 0; attempt < 3; attempt += 1) push = (await Poller.resolvePush(api, push)).event;
   assert.equal(push.detailResolved, true);
   assert.equal(push.detailAttempts, 3);
 });

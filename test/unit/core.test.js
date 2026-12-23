@@ -158,7 +158,7 @@ test('WatchState: JSON으로 저장했다 읽어도 같다', () => {
   assert.equal(WatchState.unreadCount(restored), WatchState.unreadCount(state));
 });
 
-test('RepoSelector: 최근 push나 새 알림이 있는 저장소만 고른다', () => {
+test('planRepos: 처음에는 최근 push나 새 알림이 있는 저장소만 고른다', () => {
   const repos = [
     { full_name: 'a/pushed', pushed_at: '2026-11-08T00:00:00Z', archived: false },
     { full_name: 'a/quiet', pushed_at: '2026-10-01T00:00:00Z', archived: false },
@@ -170,7 +170,7 @@ test('RepoSelector: 최근 push나 새 알림이 있는 저장소만 고른다',
     { repository: { full_name: 'b/stale' }, updated_at: old },
     { repository: { full_name: 'a/pushed' }, updated_at: recent },
   ];
-  assert.deepEqual(WatchState.selectRepos(repos, notifications, { since, now }), ['a/pushed', 'b/commented']);
+  assert.deepEqual(WatchState.planRepos(repos, notifications, { since, now }), ['a/pushed', 'b/commented']);
 });
 
 function api(pushTime) {
@@ -225,8 +225,8 @@ test('Poller: since는 밀리초 없는 ISO 시각으로 보낸다', async () =>
 });
 
 test('Poller: compare가 실패하면 마지막 커밋 제목만 읽는다', async () => {
-  const fake = fakeGitHub([['repos/o/r/commits/bbb', { commit: { message: '강제 push 뒤 커밋' } }]]);
-  const resolved = await Poller.resolvePush(fake, { id: 'x', repo: 'o/r', kind: 'forcePush', before: 'gone', after: 'bbb', title: '', detailResolved: false });
+  const fake = fakeGitHub([['repos/o/r/git/commits/bbb', { message: '강제 push 뒤 커밋' }]]);
+  const { event: resolved } = await Poller.resolvePush(fake, { id: 'x', repo: 'o/r', kind: 'forcePush', before: 'gone', after: 'bbb', title: '', detailResolved: false });
   assert.equal(resolved.title, '강제 push 뒤 커밋');
   assert.equal(resolved.detailResolved, true);
 });

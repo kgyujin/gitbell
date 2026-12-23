@@ -44,13 +44,13 @@ function state(lastChecked, extra = {}) {
 
 test('확인: 읽지 못한 저장소는 다음에 그때부터 다시 읽는다', async () => {
   const api = github('2026-11-09T11:00:00Z');
-  api.replace('repos/o/b/activity', new GitHubError('network', 'offline'));
+  api.replace('repos/o/b/pulls', new GitHubError('network', 'offline'));
   const first = await Poller.refresh(api, state('2026-11-09T11:58:00Z'), { now: '2026-11-09T12:00:00Z', includeOwn: false });
   assert.deepEqual(first.failedRepos, ['o/b']);
   // 11:58 - 10분 = 11:48 → 10분 단위로 11:40
   assert.deepEqual(first.state.retrySince, { 'o/b': '2026-11-09T11:40:00Z' });
 
-  api.replace('repos/o/b/activity', []);
+  api.replace('repos/o/b/pulls', []);
   // 최근 댓글 한 쪽(30개)이 모두 새 댓글이면 빠뜨리지 않게 저장소마다 다시 읽기 시작할 시각(since)으로 다시 읽는다.
   const busy = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, created_at: '2026-11-09T12:29:00Z', html_url: 'h', issue_url: 'u', body: '', user: { login: 'amy' } }));
   api.replace('repos/o/a/issues/comments', busy);
@@ -63,7 +63,7 @@ test('확인: 읽지 못한 저장소는 다음에 그때부터 다시 읽는다
 
 test('확인: 지워졌거나 권한이 없어진 저장소(404)는 다시 읽으려 기억하지 않는다', async () => {
   const api = github('2026-11-09T11:00:00Z');
-  api.replace('repos/o/b/activity', new GitHubError('http', 'Not Found', 404));
+  api.replace('repos/o/b/pulls', new GitHubError('http', 'Not Found', 404));
   const result = await Poller.refresh(api, state('2026-11-09T11:58:00Z'), { now: '2026-11-09T12:00:00Z', includeOwn: false });
   assert.deepEqual(result.failedRepos, ['o/b']);
   assert.deepEqual(result.state.retrySince, {});
@@ -112,6 +112,41 @@ test('요청 줄이기: 새 push가 없는 저장소는 15분마다만 다시 �
     ['o/busy', 'o/quiet'], '15분이 지나면 조용한 저장소도 읽는다');
   assert.deepEqual(WatchState.planRepos(repos, [], { lastRead, since: '2026-11-09T11:50:00Z', now: '2026-11-09T12:00:00Z', readAll: true }),
     ['o/busy', 'o/quiet'], '직접 새로고침하면 조용한 저장소도 지금 읽는다');
+});
+
+test('요청 줄이기: 새 push나 알림은 이어서 세 번까지만 읽고, 다음 신호가 올 때까지 쉰다', async () => {
+  const api = github('2026-11-09T09:00:00Z');
+  let current = state('2026-11-09T11:59:00Z', { lastRead: { 'o/a': '2026-11-09T11:59:00Z', 'o/b': '2026-11-09T11:59:00Z' } });
+  const readAt = async (minute) => {
+    const result = await Poller.refresh(api, current, { now: `2026-11-09T12:0${minute}:00Z`, includeOwn: false });
+    current = result.state;
+    return current.checkedRepos;
+  };
+  const pushed = (at) => [{ full_name: 'o/a', pushed_at: at, archived: false }, { full_name: 'o/b', pushed_at: '2026-11-09T09:00:00Z', archived: false }];
+  api.replace('user/repos', pushed('2026-11-09T11:59:30Z'));
+  assert.deepEqual([await readAt(0), await readAt(1), await readAt(2), await readAt(3)], [['o/a'], ['o/a'], ['o/a'], []]);
+  // 이 PC 시계가 GitHub보다 몇 분 빨라 새 신호가 마지막으로 읽은 때보다 앞이어도, 지난 신호보다 새로우면 읽는다.
+  api.replace('user/repos', pushed('2026-11-09T11:59:40Z'));
+  assert.deepEqual(await readAt(4), ['o/a']);
+  api.replace('notifications', [{ id: 1, updated_at: '2026-11-09T12:04:30Z', repository: { full_name: 'o/b' }, subject: null }]);
+  assert.deepEqual(await readAt(5), ['o/a', 'o/b']);
+});
+
+test('요청 줄이기: 새 push나 바뀐 PR이 없으면 활동과 리뷰 댓글은 요청하지 않는다', async () => {
+  const pull = (updatedAt) => ({ number: 1, title: 'PR', state: 'open', html_url: 'h', user: { login: 'amy' }, created_at: '2026-11-01T00:00:00Z', updated_at: updatedAt });
+  const requested = async (pushedAt, pulls) => {
+    const api = recordingGitHub(repoRoutes('o/a'));
+    api.replace('repos/o/a/pulls?', pulls);
+    await Poller.snapshot(api, 'o/a', '2026-11-09T11:50:00Z', { pushedAt });
+    return api.paths.map((path) => path.replace(/^repos\/o\/a\//, '').split('?')[0]).sort();
+  };
+  const before = '2026-11-09T11:00:00Z';
+  const after = '2026-11-09T11:51:00Z';
+  assert.deepEqual(await requested(before, [pull(before)]), ['issues/comments', 'pulls']);
+  assert.deepEqual(await requested(after, [pull(before)]), ['activity', 'issues/comments', 'pulls']);
+  assert.deepEqual(await requested(before, [pull(after), pull(before)]),
+    ['issues/comments', 'pulls', 'pulls/1/reviews', 'pulls/comments']);
+  assert.deepEqual(await requested(null, []), ['activity', 'issues/comments', 'pulls'], '마지막 push를 모르면 활동을 읽는다');
 });
 
 test('요청 줄이기: 알림함 소식은 바로 읽고, 한도가 넉넉하지 않으면 조용한 저장소는 미룬다', () => {
