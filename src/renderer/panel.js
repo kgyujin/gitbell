@@ -110,13 +110,13 @@ function renderHeader() {
   // 연결 안내 화면에는 목록이 없어 안 읽은 수와 '모두 읽음'을 보이지 않는다.
   const unread = view.unreadCount > 0 && !view.showsOnboarding
     ? `<span class="count-badge" aria-hidden="true">${view.unreadCount}</span><span class="sr-only">${esc(format('%lld unread', view.unreadCount))}</span>` : '';
-  $('#header').innerHTML = `
+  draw('#header', `
     <span class="brand">${brandLogo()}<strong>GitBell</strong>${unread}</span>
     <span class="spacer"></span>
     ${view.showsOnboarding ? '' : iconButton('search', keys(t('Search (Ctrl+F)')), 'data-ui="toggleSearch"', { active: view.showingSearch && !view.showingReviews })}
     ${view.unreadCount > 0 && !view.showsOnboarding ? iconButton('checkCircle', t('Mark all as read'), actionAttrs('markRead')) : ''}
     ${iconButton('refresh', keys(t('Refresh (Ctrl+R)')), actionAttrs('refresh'), { spinning: view.isRefreshing })}
-    ${iconButton('settings', keys(t('Settings (Ctrl+,)')), actionAttrs('setShowingSettings', true))}`;
+    ${iconButton('settings', keys(t('Settings (Ctrl+,)')), actionAttrs('setShowingSettings', true))}`);
 }
 
 function renderSearch(showingReviews = false) {
@@ -302,7 +302,7 @@ function renderRow(event, { snoozed = false } = {}) {
           ${event.showsRepository ? `<span class="repo">${esc(event.repoName)}</span>` : ''}
           ${event.target ? `<span class="target">${esc(event.target)}</span>` : ''}
           <span class="spacer"></span>
-          <span class="time" id="${esc(timeId)}" data-time="${esc(event.time)}">${esc(relative(event.time))}</span>
+          <span class="time" id="${esc(timeId)}" data-time="${esc(event.time)}"></span>
         </span>
         <span class="title" dir="auto" title="${esc(event.title)}">${esc(event.title)}</span>
         <span class="meta"><span class="kind tint-${tint}">${esc(event.kindLabel)}</span>
@@ -414,23 +414,28 @@ const tokenField = (() => {
   return element;
 })();
 
+/** 토큰 입력칸의 글. 화면 언어를 받은 뒤 한 번만 넣는다. */
+function labelTokenField() {
+  tokenField.querySelector('#tokenSave').textContent = t('Connect');
+  tokenField.querySelector('#tokenInput').setAttribute('aria-label', t('Personal access token'));
+  tokenField.querySelector('#tokenLink').innerHTML = esc(t('Create a token on GitHub (repo, notifications, read:org)')) + icon('external');
+  wrapLabels(tokenField);
+}
+
 function placeTokenField() {
-  const slot = document.querySelector('[data-slot="token"]');
-  if (slot) {
-    slot.replaceWith(tokenField);
-    tokenField.querySelector('#tokenSave').textContent = t('Connect');
-    // 연결 안내에는 1단계에 같은 링크가 단추로 있다.
-    tokenField.querySelector('#tokenLink').hidden = view.showsOnboarding && !view.showingSettings;
-    tokenField.querySelector('#tokenInput').setAttribute('aria-label', t('Personal access token'));
-    tokenField.querySelector('#tokenLink').innerHTML = esc(t('Create a token on GitHub (repo, notifications, read:org)')) + icon('external');
-    const error = tokenField.querySelector('#tokenError');
-    error.hidden = !view.tokenSaveFailed;
-    error.textContent = view.tokenCannotEncrypt
-      ? t('There is no keyring to encrypt the token. Install or unlock GNOME Keyring or KWallet, or sign in with GitHub CLI (cli.github.com).')
-      : t("Couldn't save the token. Try again.");
-  } else {
+  const slot = [...document.querySelectorAll('[data-slot="token"]')].find((element) => !element.closest('[hidden]'));
+  if (!slot) {
     tokenField.remove();
+    return;
   }
+  if (tokenField.parentElement !== slot) slot.append(tokenField);
+  // 연결 안내에는 1단계에 같은 링크가 단추로 있다.
+  tokenField.querySelector('#tokenLink').hidden = view.showsOnboarding && !view.showingSettings;
+  const error = tokenField.querySelector('#tokenError');
+  error.hidden = !view.tokenSaveFailed;
+  error.textContent = view.tokenCannotEncrypt
+    ? t('There is no keyring to encrypt the token. Install or unlock GNOME Keyring or KWallet, or sign in with GitHub CLI (cli.github.com).')
+    : t("Couldn't save the token. Try again.");
 }
 
 // MARK: - 설정
@@ -459,7 +464,8 @@ function renderSettings() {
   const s = view.settings;
   const tabs = [['notifications', t('Notifications'), 'bell'], ['list', t('List'), 'rows'], ['general', t('General'), 'settings']];
   const body = { notifications: notificationSettings, list: listSettings, general: generalSettings }[settingsTab] || notificationSettings;
-  $('#settings').innerHTML = `
+  const scrollTop = $('#settingsScroll')?.scrollTop || 0;
+  draw('#settings', `
     <div class="settings-header">${iconButton('chevronLeft', t('Back'), actionAttrs('setShowingSettings', false))}<strong>${esc(t('Settings'))}</strong></div>
     <div class="tabs" role="tablist">${tabs.map(([id, title, symbol]) => `<button type="button" role="tab" class="tab${settingsTab === id ? ' selected' : ''}" aria-selected="${settingsTab === id}" data-ui="tab:${id}">${icon(symbol)}${esc(title)}</button>`).join('')}</div>
     <div class="settings-scroll" id="settingsScroll" role="tabpanel">${body(s)}</div>
@@ -467,7 +473,8 @@ function renderSettings() {
       ${renderSettingsUpdate()}
       <button type="button" class="link with-icon" ${actionAttrs('openLink', 'project')}>${esc(t('GitHub'))}${icon('external')}</button>
       <span class="spacer"></span>
-      <button type="button" class="pill" ${actionAttrs('quit')}>${icon('power')}${esc(t('Quit GitBell'))}</button></footer>`;
+      <button type="button" class="pill" ${actionAttrs('quit')}>${icon('power')}${esc(t('Quit GitBell'))}</button></footer>`);
+  $('#settingsScroll').scrollTop = scrollTop;
 }
 
 function notificationSettings(s) {
@@ -627,7 +634,7 @@ function reviewRow(pull, { kind, label, time, flag = '', alert = false }) {
       <span class="kind-badge tint-${tint}">${icon(symbol, '', { still: true })}</span>
       <span class="row-text">
         <span class="context"><span class="repo">${esc(pull.repo.split('/').pop())}</span><span class="target">#${pull.number}</span>
-          <span class="spacer"></span><span class="time" data-time="${esc(time)}">${esc(relative(time))}</span></span>
+          <span class="spacer"></span><span class="time" data-time="${esc(time)}"></span></span>
         <span class="title" dir="auto">${esc(pull.title)}</span>
         <span class="meta"><span class="kind tint-${tint}">${esc(label)}</span><span class="tertiary">·</span>${avatarImage(pull.avatar)}<span class="actor">${esc(pull.author)}</span>
           <span class="spacer"></span>${flag ? `<span class="review-flag${alert ? ' alert' : ''}" title="${esc(flag)}">${alert ? icon('arrowUp') : ''}<span class="flag-text">${esc(flag)}</span></span>` : ''}</span>
@@ -740,7 +747,9 @@ function openMenu(name, arg, anchor, opener = null) {
   const html = menuBuilder();
   if (html == null) return closeMenu();
   const menu = $('#menu');
-  menu.innerHTML = html;
+  // 같은 메뉴를 다시 열어도 지난번 스크롤 자리가 남지 않게 새로 그린다.
+  drawn.delete('#menu');
+  draw('#menu', html);
   menu.hidden = false;
   menu.dataset.menu = name;
   // 저장소·정렬 메뉴는 연 단추의 이름(예: '정렬: 최신순')으로 읽힌다.
@@ -924,55 +933,81 @@ function announceChanges() {
   if (messages.length) $('#announcer').textContent = messages.join(' ');
 }
 
+/** 영역마다 지금 그려져 있는 HTML(draw). */
+const drawn = new Map();
+
+/**
+ * 영역의 HTML이 지난번과 다를 때만 새로 그린다. 확인할 때마다 목록을 통째로 다시 만들지 않아 가볍고,
+ * 그대로인 영역에서는 키보드 초점과 스크롤, 마우스를 올린 표시가 끊기지 않는다.
+ * @returns {boolean} 새로 그렸는지
+ */
+function draw(selector, html) {
+  if (drawn.get(selector) === html) return false;
+  drawn.set(selector, html);
+  const area = $(selector);
+  area.innerHTML = html;
+  wrapLabels(area);
+  return true;
+}
+
+/** 가운데 영역(목록·내 리뷰·연결 안내)을 그리고, 새로 그렸으면 보던 자리로 스크롤을 돌려놓는다. */
+function drawContent(html) {
+  if (drawn.get('#content') === html) return;
+  const anchor = listAnchor();
+  const reviewsTop = $('#reviewsList')?.scrollTop || 0;
+  draw('#content', html);
+  restoreListAnchor(anchor);
+  if ($('#reviewsList')) $('#reviewsList').scrollTop = reviewsTop;
+}
+
 function render() {
   if (!view) return;
   const focused = focusKey();
-  const anchor = listAnchor();
-  const settingsScroll = $('#settingsScroll');
-  const settingsTop = settingsScroll ? settingsScroll.scrollTop : 0;
-
-  const showingReviews = view.showingReviews && !view.showingSettings && view.reviews != null;
-  const reviewsList = $('#reviewsList');
-  const reviewsTop = reviewsList ? reviewsList.scrollTop : 0;
   document.body.classList.toggle('compact', view.settings.density === 'compact');
   $('#main').hidden = view.showingSettings;
   $('#settings').hidden = !view.showingSettings;
-  if (view.showingSettings) {
-    renderSettings();
-    $('#settingsScroll').scrollTop = settingsTop;
-  } else if (showingReviews) {
-    renderHeader();
-    renderSearch(true);
-    $('#body').innerHTML = renderFilters(true) + renderReviews() + renderFooter();
-    wrapLabels(document.body);
-    $('#reviewsList').scrollTop = reviewsTop;
-    fitFilterChips();
-  } else {
-    renderHeader();
-    renderSearch();
-    $('#body').innerHTML = view.showsOnboarding
-      ? renderProblem() + renderOnboarding() + renderUpdate()
-      : renderFilters() + renderProblem() + renderQuiet() + renderSince() + renderList() + renderUndo() + renderUpdate() + renderFooter();
-    wrapLabels(document.body);
-    restoreListAnchor(anchor);
-    fitFilterChips();
-  }
-  if (view.showingSettings) wrapLabels(document.body);
+  if (view.showingSettings) renderSettings();
+  else renderMain();
+  refreshTimes(true);
   placeTokenField();
   restoreFocus(focused);
   announceChanges();
-  if (menuBuilder && !$('#menu').hidden) {
-    const html = menuBuilder();
-    if (html == null) closeMenu();
-    else {
-      // 새 자료가 와서 메뉴를 다시 그려도 키보드 초점이 있던 항목을 지킨다.
-      const menu = $('#menu');
-      const focused = [...menu.querySelectorAll('.option')].indexOf(document.activeElement);
-      menu.innerHTML = html;
-      if (focused >= 0) menu.querySelectorAll('.option')[focused]?.focus();
-    }
-  }
+  redrawMenu();
   requestAnimationFrame(reportSize);
+}
+
+function renderMain() {
+  const showingReviews = view.showingReviews && view.reviews != null;
+  renderHeader();
+  renderSearch(showingReviews);
+  if (showingReviews) {
+    drawBody({ filters: renderFilters(true), content: renderReviews(), bottom: renderFooter() });
+  } else if (view.showsOnboarding) {
+    drawBody({ notices: renderProblem(), content: renderOnboarding(), bottom: renderUpdate() });
+  } else {
+    drawBody({ filters: renderFilters(), notices: renderProblem() + renderQuiet() + renderSince(), content: renderList(),
+      bottom: renderUndo() + renderUpdate() + renderFooter() });
+  }
+}
+
+function drawBody({ filters = '', notices = '', content, bottom }) {
+  if (draw('#filters', filters)) fitFilterChips();
+  draw('#notices', notices);
+  drawContent(content);
+  draw('#bottom', bottom);
+}
+
+/** 열린 메뉴를 새 자료로 다시 그린다. 키보드 초점이 있던 항목은 지킨다. */
+function redrawMenu() {
+  const menu = $('#menu');
+  if (!menuBuilder || menu.hidden) return;
+  const html = menuBuilder();
+  if (html == null) {
+    closeMenu();
+    return;
+  }
+  const focused = [...menu.querySelectorAll('.option')].indexOf(document.activeElement);
+  if (draw('#menu', html) && focused >= 0) menu.querySelectorAll('.option')[focused]?.focus();
 }
 
 /** 글자를 감싸 위아래 가운데를 맞출 곳: 테두리·바탕이 있는 단추와, 아이콘 옆에 글자를 둔 줄. */
@@ -1020,7 +1055,10 @@ let panelHidden = false;
 function refreshTimes(force = false) {
   // 숨은 패널의 시각은 고치지 않는다. 열 때 다시 맞춘다(onShown).
   if (!force && (document.hidden || panelHidden)) return;
-  for (const element of document.querySelectorAll('[data-time]')) element.textContent = relative(element.dataset.time);
+  for (const element of document.querySelectorAll('[data-time]')) {
+    const text = relative(element.dataset.time);
+    if (element.textContent !== text) element.textContent = text;
+  }
 }
 
 // MARK: - 입력
@@ -1308,6 +1346,7 @@ async function start() {
   $('#searchInput').setAttribute('aria-label', t('Search activity'));
   $('#searchClear').setAttribute('aria-label', t('Clear search'));
   $('#searchClear').title = t('Clear search');
+  labelTokenField();
   view = init.view;
   render();
   bridge.onView((next) => {

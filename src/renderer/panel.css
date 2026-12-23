@@ -74,8 +74,10 @@ body { border: 1px solid var(--border); }
 /* 화면이 작으면 패널 높이가 --max-height로 막히고, 목록·빈 화면·연결 안내·설정만 줄어든다(아래 띠와 바닥 줄은 늘 보인다). */
 #main, #settings, #body { display: flex; flex-direction: column; min-height: 0; }
 #main, #settings { max-height: calc(var(--max-height, 10000px) - 2px); }
-#main > *, #settings > *, #body > * { flex-shrink: 0; }
-#main > #body, #body > .list, #body > .empty, #body > .onboarding, #settings > .settings-scroll { flex-shrink: 1; min-height: 0; }
+/* #body를 따로 그리는 영역으로 나눈 칸(panel.js의 draw). 자리에는 영향을 주지 않는다. */
+.part { display: contents; }
+#main > *, #settings > *, .part > * { flex-shrink: 0; }
+#main > #body, .part > .list, .part > .empty, .part > .onboarding, #settings > .settings-scroll { flex-shrink: 1; min-height: 0; }
 
 [hidden] { display: none !important; }
 
