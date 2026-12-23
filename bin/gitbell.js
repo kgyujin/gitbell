@@ -72,7 +72,7 @@ function remove(target) {
   fs.rmSync(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
 }
 
-// MARK: - 받을 파일
+// MARK: 받을 파일
 
 /** 이 OS·CPU에 맞는 Release 파일 이름. 맞는 파일이 없으면 null. */
 function assetName(version, platform = process.platform, arch = process.arch) {
@@ -149,7 +149,7 @@ function withTempDir(work) {
   }
 }
 
-// MARK: - macOS
+// MARK: macOS
 
 const MAC = {
   system: '/Applications/GitBell.app',
@@ -235,7 +235,7 @@ function uninstallMac(purge) {
   for (const dir of ['Caches', 'HTTPStorages']) remove(path.join(os.homedir(), 'Library', dir, BUNDLE_ID));
 }
 
-// MARK: - Windows
+// MARK: Windows
 
 function windowsPaths(env = process.env) {
   const local = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -307,7 +307,7 @@ function uninstallWindows(purge) {
   if (purge) remove(paths.data);
 }
 
-// MARK: - Linux
+// MARK: Linux
 
 const LINUX = {
   appImage: path.join(os.homedir(), 'Applications', 'GitBell.AppImage'),
@@ -349,7 +349,7 @@ function uninstallLinux(purge) {
   if (purge) remove(LINUX.data);
 }
 
-// MARK: - 명령
+// MARK: 명령
 
 const INSTALLERS = { darwin: installMac, win32: installWindows, linux: installLinux };
 const UNINSTALLERS = { darwin: uninstallMac, win32: uninstallWindows, linux: uninstallLinux };

@@ -135,7 +135,8 @@ test('리뷰: GraphQL이 PR 하나를 오류로 비워 보내면 기억하지 �
   const { api } = cachedAPI(world);
   const since = '2026-11-09T05:40:00Z';
   const real = world.reviews;
-  world.reviews = null; // 이번에는 이 PR 자리가 null(일부 오류)
+  // 이번에는 이 PR 자리가 null(일부 오류)
+  world.reviews = null;
   const first = await Poller.snapshot(api(), 'o/r', since);
   assert.deepEqual(first.reviewsByPR[1], []);
   world.reviews = real;

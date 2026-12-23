@@ -94,7 +94,8 @@ test('GitHub → GitBell: 이미 반영한 읽은 시각도, 나중에 들어온
 
   // 조용한 저장소를 다시 읽거나 실패한 저장소를 다시 읽어, GitHub에서 읽기 전의 댓글이 뒤늦게 들어왔다.
   state.history.push(event('late', 5, '2026-11-09T05:20:00Z'), event('newer', 5, '2026-11-09T05:40:00Z'));
-  state.history[0].isUnread = true; // 사용자가 GitBell에서 다시 안 읽음으로 바꾼 항목
+  // 사용자가 GitBell에서 다시 안 읽음으로 바꾼 항목
+  state.history[0].isUnread = true;
   assert.deepEqual(WatchState.applyGitHubReads(state, ['late', 'newer']), ['late'], '새로 들어온 항목 중 읽은 시각 전의 것만');
   assert.equal(state.history[0].isUnread, true, '사용자가 다시 안 읽음으로 바꾼 항목은 그대로');
   assert.equal(state.history[2].isUnread, true, '읽은 뒤에 생긴 활동은 안 읽음');

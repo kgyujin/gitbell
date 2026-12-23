@@ -303,8 +303,7 @@ function resizePanel(contentHeight) {
 }
 
 /**
- * 화면 자료를 패널에 보낸다. 패널이 숨어 있으면 보내지 않고 열 때(showPanel) 보낸다.
- * 패널은 대부분의 시간 숨어 있으므로 숨은 동안에는 보내지 않고, 열 때(showPanel) 한 번만 보낸다.
+ * 화면 자료를 패널에 보낸다. 패널은 대부분의 시간 숨어 있으므로 숨은 동안에는 보내지 않고, 열 때(showPanel) 한 번만 보낸다.
  */
 function sendView() {
   if (!panel || panel.webContents.isLoading()) return;

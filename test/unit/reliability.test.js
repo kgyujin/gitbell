@@ -1,4 +1,4 @@
-// 확인(poller)의 안정성(PollerReliabilityTests.swift와 같은 경우):
+// 확인(poller)의 안정성:
 // 실패한 저장소를 다음에 그때부터 다시 읽기, since 묶기, 한도에 걸리면 push 읽기 멈추기.
 'use strict';
 
@@ -103,7 +103,7 @@ test('확인: 커밋 제목을 읽다 한도에 걸리면 남은 push는 다음�
   assert.ok(result.state.history.every((event) => !event.detailResolved), '다음 확인 때 다시 읽는다');
 });
 
-// 조용한 저장소는 덜 자주, 바뀐 저장소는 바로(PollerReliabilityTests.swift와 같은 경우).
+// 조용한 저장소는 덜 자주, 바뀐 저장소는 바로.
 test('요청 줄이기: 새 push가 없는 저장소는 15분마다만 다시 읽는다', () => {
   const repos = [{ full_name: 'o/quiet', pushed_at: '2026-11-09T09:00:00Z' }, { full_name: 'o/busy', pushed_at: '2026-11-09T11:59:00Z' }];
   const lastRead = { 'o/quiet': '2026-11-09T11:55:00Z', 'o/busy': '2026-11-09T11:55:00Z' };

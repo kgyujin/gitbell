@@ -1,5 +1,5 @@
 // E2E 공용: Electron 앱 띄우기, 가짜 GitHub 서버.
-// Linux에서는 화면이 필요해 xvfb-run으로 돌린다(npm run test:e2e:linux). Windows·macOS는 그대로 돌린다.
+// Linux에서는 화면이 필요해 xvfb-run으로 돌린다(.github/workflows/ci.yml). Windows·macOS는 그대로 돌린다.
 'use strict';
 
 const crypto = require('node:crypto');

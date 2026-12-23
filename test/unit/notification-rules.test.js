@@ -1,4 +1,4 @@
-// 알림 규칙(NotificationRulesTests.swift와 같은 경우): 내 활동, 포크 브랜치, 마크다운 미리보기,
+// 알림 규칙: 내 활동, 포크 브랜치, 마크다운 미리보기,
 // 기록 상한에서 안 읽은 항목 지키기, 처음 실행에서 실패한 저장소는 나중에 알리지 않기.
 'use strict';
 
@@ -79,7 +79,8 @@ test('안정성: 시계가 며칠 앞으로 뛰었다 돌아와도 같은 항목
   const state = laterState();
   const comment = event('o/r#ic:1');
   assert.equal(WatchState.apply(state, [comment], { now, includeOwn: false }).length, 1);
-  WatchState.apply(state, [], { now: '2026-11-20T12:00:00Z', includeOwn: false });   // 시계가 10일 앞으로
+  // 시계가 10일 앞으로
+  WatchState.apply(state, [], { now: '2026-11-20T12:00:00Z', includeOwn: false });
   assert.equal(WatchState.apply(state, [comment], { now, includeOwn: false }).length, 0);
   assert.equal(state.history.filter((e) => e.id === 'o/r#ic:1').length, 1, '기록에도 한 번만');
 });

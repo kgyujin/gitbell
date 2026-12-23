@@ -251,7 +251,8 @@ test('AppModel: 새 버전은 시스템 알림으로 한 번만 알린다', asyn
 
 test('AppModel: 알림을 꺼 두면 새 버전은 띠로만 알린다', async () => {
   const { model, notified, saved } = harness({
-    savedSettings: { notificationPrefs: { isEnabled: false } }, // 예전 설정 모양도 '끄기'로 읽는다
+    // 예전 설정 모양도 '끄기'로 읽는다
+    savedSettings: { notificationPrefs: { isEnabled: false } },
   });
   await model.checkForUpdate();
   assert.equal(notified.length, 0);

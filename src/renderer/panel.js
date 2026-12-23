@@ -1,10 +1,8 @@
 // 트레이 아이콘을 누르면 열리는 패널.
 //
-// 위:   제목 · 검색 · 모두 읽음 · 새로고침 · 설정
-//       (검색창)  종류 칩(전체·PR·리뷰·커밋)  내 PR · 안 읽음만
-//       저장소 고르기 · 정렬 고르기  N개
-// 가운데: 묶음(날짜·저장소·안 읽음)별 활동 목록
-// 아래: 마지막 확인 시각 · GitHub 열기
+// 위(#header, #filters): 제목, 검색, 모두 읽음, 새로고침, 설정, 종류 칩, 저장소와 정렬 고르기
+// 가운데(#notices, #content): 알려 줄 문제, 묶음(날짜·저장소·안 읽음)별 활동 목록이나 내 리뷰
+// 아래(#bottom): 되돌리기, 새 버전, 마지막 확인 시각
 //
 // 앱 상태는 주 프로세스가 갖고 있고, 이 화면은 받은 view를 그리기만 한다.
 // 검색창·토큰 입력칸은 다시 그리지 않고 옮겨 붙여, 입력 중(한글 조합 포함)에 글자가 끊기지 않게 한다.
@@ -45,7 +43,6 @@ const esc = (value) => String(value == null ? '' : value)
 const attr = (value) => esc(JSON.stringify(value));
 const $ = (selector) => document.querySelector(selector);
 
-/** 'now', '3분 전'처럼 짧은 상대 시간. */
 /** '3분 전' 포매터. 목록의 줄마다 불려서 언어마다 한 번만 만든다(만들기가 줄마다 그리는 것보다 비싸다). */
 let relativeFormatter = null;
 function relativeFormat() {
@@ -91,7 +88,7 @@ function iconButton(symbol, title, attrs, { active = false, spinning = false } =
   return `<button class="icon-button${active ? ' active' : ''}${spinning ? ' spinning' : ''}" type="button" title="${esc(title)}" aria-label="${esc(title)}" ${attrs}>${icon(symbol)}</button>`;
 }
 
-// MARK: - 위쪽
+// MARK: 위쪽
 
 /**
  * 앱 아이콘과 같은 로고: 보라 네모 위 흰 고양이 종. 선 아이콘(16px)으로는 귀가 안 보여 메뉴 막대 아이콘의
@@ -212,7 +209,7 @@ function renderProblem() {
   return `<div class="problem">${icon('warning', 'tint-orange')}<span>${esc(view.problemMessage)}</span>${settings}</div>`;
 }
 
-// MARK: - 목록
+// MARK: 목록
 
 function renderList() {
   if (view.sections.length === 0 && view.waiting.count === 0) {
@@ -360,7 +357,7 @@ function renderFooter() {
     <button type="button" class="link with-icon" ${actionAttrs('openLink', 'notifications')}>${esc(t('Open GitHub'))}${icon('external')}</button></footer>`;
 }
 
-// MARK: - 처음 연결 안내
+// MARK: 처음 연결 안내
 
 function renderOnboarding() {
   return `
@@ -438,7 +435,7 @@ function placeTokenField() {
     : t("Couldn't save the token. Try again.");
 }
 
-// MARK: - 설정
+// MARK: 설정
 
 /** 아이콘 · 제목(· 설명) · 스위치 한 줄. 줄 어디를 눌러도 켜고 끈다. args는 누를 때 action에 넘길 값이다. */
 function switchRow({ symbol, tint = 'secondary', title, subtitle = '', on, action, args, compact = false, disabled = false }) {
@@ -608,7 +605,7 @@ function generalSettings(s) {
     + settingsSection(t('Keyboard'), shortcut + DIVIDER + keysHelp);
 }
 
-// MARK: - 내 리뷰
+// MARK: 내 리뷰
 
 /** 내 리뷰 상태별 아이콘·색과 이름(목록 항목과 같은 모양). */
 const REVIEW_STYLE = {
@@ -666,7 +663,7 @@ function renderReviews() {
     </div>`;
 }
 
-// MARK: - 고르기 메뉴(저장소·정렬·우클릭)
+// MARK: 고르기 메뉴(저장소·정렬·우클릭)
 
 function optionRow({ title, subtitle = '', detail = '', unread = 0, selected = null, symbol = '', label = '', attrs = '' }) {
   // 고르는 메뉴(저장소·정렬)는 골라진 것을 화면 읽기 프로그램도 알 수 있게 한다.
@@ -808,16 +805,12 @@ function moveMenuFocus(key) {
   options[next].focus();
 }
 
-// MARK: - 그리기
+// MARK: 그리기
 
 /**
- * 다시 그리기 전에 키보드 초점이 있던 버튼을 기억할 이름표.
- * 화면을 innerHTML로 통째로 다시 그려, 그대로 두면 칩을 Enter로 누를 때마다 초점이 사라졌다.
- * data-ui·data-event는 그대로 찾고, 나머지는 같은 동작(data-action) 버튼 중 몇 번째인지로 찾는다.
- */
-/**
  * 다시 그리기 전, 키보드 초점이 어디 있었는지 기억한다.
- * 화면은 다시 그릴 때마다 새 버튼으로 바뀌어 초점이 사라지므로, 같은 버튼(또는 그 자리를 대신할 곳)을 찾아 돌려준다.
+ * 다시 그린 영역(draw)은 새 버튼으로 바뀌어 초점이 사라지므로, 같은 버튼(또는 그 자리를 대신할 곳)을 찾아 돌려준다.
+ * data-ui·data-event는 그대로 찾고, 나머지는 같은 동작(data-action) 버튼 중 몇 번째인지로 찾는다.
  */
 function focusKey() {
   const element = document.activeElement;
@@ -1045,15 +1038,15 @@ function setMaxHeight(height) {
   if (height > 0) document.documentElement.style.setProperty('--max-height', `${height}px`);
 }
 
-/**
- * 패널을 열어 둔 동안에도 '3분 전' 같은 시간이 바뀌게 한다. 숨은 패널은 고치지 않고 열 때 맞춘다(onShown).
- * force: 패널을 막 열었을 때. 그 순간에는 document.hidden이 아직 true일 수 있다.
- */
 /** 패널이 숨어 있는지. 일부 환경(Linux)은 창을 숨겨도 document.hidden이 false라 앱이 따로 알려 준다(onHidden). */
 let panelHidden = false;
 
+/**
+ * '3분 전' 같은 시각([data-time])을 채운다. HTML에는 시각을 넣지 않아, 시간이 흘러도 목록을 다시 그리지 않는다(draw).
+ * 패널을 열어 둔 동안에는 30초마다 고친다. 숨은 패널은 고치지 않고 열 때 맞춘다(onShown).
+ * @param {boolean} [force]  막 그렸거나 패널을 막 열었을 때. 그 순간에는 document.hidden이 아직 true일 수 있다.
+ */
 function refreshTimes(force = false) {
-  // 숨은 패널의 시각은 고치지 않는다. 열 때 다시 맞춘다(onShown).
   if (!force && (document.hidden || panelHidden)) return;
   for (const element of document.querySelectorAll('[data-time]')) {
     const text = relative(element.dataset.time);
@@ -1061,7 +1054,7 @@ function refreshTimes(force = false) {
   }
 }
 
-// MARK: - 입력
+// MARK: 입력
 
 function toggleSearch(force) {
   // 내 리뷰를 보는 동안은 검색칸이 숨어 있다. 검색을 누르면 알림 목록으로 돌아가 검색칸을 연다(setShowingSearch).
@@ -1328,7 +1321,7 @@ $('#searchClear').addEventListener('click', () => {
   bridge.action('setQuery', { search: '' });
 });
 
-// MARK: - 시작
+// MARK: 시작
 
 async function start() {
   const init = await bridge.init();

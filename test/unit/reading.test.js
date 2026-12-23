@@ -1,4 +1,4 @@
-// 읽음 처리 편의 기능의 검증(macOS판 Tests/GitBellCoreTests/ReadingTests.swift와 같은 내용).
+// 읽음 처리 편의 기능의 검증.
 // - 항목을 열면 같은 PR·이슈의 다른 안 읽은 항목도 읽음
 // - 여러 항목을 한 번에 읽음으로 바꾸고 되돌리기
 'use strict';
