@@ -351,6 +351,51 @@ test('데모 패널: 새 항목이 쌓여도 보던 자리를 지키고, 다시 
   assert.deepEqual(errors, []);
 });
 
+test('데모 패널: 바뀐 영역만 다시 그리고, 다시 그려도 보던 자리가 밀리지 않는다', async (t) => {
+  const { app, window, errors } = await launch({ args: ['--demo'] });
+  t.after(() => app.close());
+  await window.waitForSelector('.row-item');
+  await window.evaluate(() => document.documentElement.style.setProperty('--max-height', '420px'));
+
+  const keepsList = await window.evaluate(() => {
+    const row = document.querySelector('#list .row-item');
+    view = { ...view, isRefreshing: true };
+    render();
+    return row.isConnected;
+  });
+  assert.equal(keepsList, true, '새로고침 표시만 바뀌면 목록은 그대로 둔다');
+  assert.ok(await window.evaluate(() => [...document.querySelectorAll('[data-time]')].every((time) => time.textContent !== '')),
+    '시각은 HTML 밖에서 채운다');
+
+  const positions = await window.evaluate(async () => {
+    const list = () => document.querySelector('#list');
+    const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
+    const tops = [];
+    list().scrollTop = 120;
+    for (let round = 0; round < 4; round += 1) {
+      view.sections[0].events[0].title = `Changed ${round}`;
+      render();
+      await nextFrame();
+      tops.push(list().scrollTop);
+    }
+    return tops;
+  });
+  assert.deepEqual(positions, [120, 120, 120, 120]);
+  assert.deepEqual(errors, []);
+});
+
+test('데모 패널: 다른 메뉴를 열면 앞 메뉴 단추는 닫힘으로 읽힌다', async (t) => {
+  const { app, window } = await launch({ args: ['--demo'] });
+  t.after(() => app.close());
+  await window.waitForSelector('.row-item');
+  await window.locator('#repoMenuButton').click();
+  assert.equal(await window.locator('#repoMenuButton').getAttribute('aria-expanded'), 'true');
+  // 열린 메뉴가 단추를 가려도 키보드로는 누를 수 있다.
+  await window.locator('#sortMenuButton').press('Enter');
+  assert.equal(await window.locator('#repoMenuButton').getAttribute('aria-expanded'), 'false');
+  assert.equal(await window.locator('#sortMenuButton').getAttribute('aria-expanded'), 'true');
+});
+
 test('데모 패널: 숨은 동안에는 다시 그리지 않고, 열 때 바뀐 자료를 보인다', async (t) => {
   const { app, window, errors } = await launch({ args: ['--demo'] });
   t.after(() => app.close());

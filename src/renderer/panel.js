@@ -739,6 +739,8 @@ function openMenuName() {
 }
 
 function openMenu(name, arg, anchor, opener = null) {
+  // 다른 메뉴가 열려 있었으면 그 단추의 열림 표시(aria-expanded)를 되돌린다.
+  closeMenu();
   menuOpener = opener;
   menuBuilder = () => menus[name](arg);
   const html = menuBuilder();
@@ -949,14 +951,28 @@ function drawContent(html) {
   const anchor = listAnchor();
   const reviewsTop = $('#reviewsList')?.scrollTop || 0;
   draw('#content', html);
+  setRowHeight();
   restoreListAnchor(anchor);
   if ($('#reviewsList')) $('#reviewsList').scrollTop = reviewsTop;
+}
+
+/** 아직 그리지 않은 줄(content-visibility)의 높이를 실제 줄 높이로 둔다. 어림값이 다르면 줄을 그리면서 보던 자리가 밀린다. */
+function setRowHeight() {
+  // 제목이 두 줄인 항목이 섞여 있어, 앞의 몇 줄 중 가장 낮은 것을 쓴다.
+  const heights = [...document.querySelectorAll('#content .row-item')].slice(0, 5).map((row) => row.getBoundingClientRect().height);
+  const height = Math.min(...heights);
+  if (height > 0 && height < Infinity) $('#content').style.setProperty('--row-height', `${height}px`);
 }
 
 function render() {
   if (!view) return;
   const focused = focusKey();
-  document.body.classList.toggle('compact', view.settings.density === 'compact');
+  const isCompact = view.settings.density === 'compact';
+  if (document.body.classList.contains('compact') !== isCompact) {
+    document.body.classList.toggle('compact', isCompact);
+    // 줄 높이가 달라지니 목록을 새로 그려 다시 잰다.
+    drawn.delete('#content');
+  }
   $('#main').hidden = view.showingSettings;
   $('#settings').hidden = !view.showingSettings;
   if (view.showingSettings) renderSettings();
