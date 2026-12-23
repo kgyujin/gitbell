@@ -12,6 +12,7 @@
   --card: rgba(0, 0, 0, 0.035);
   --hover: rgba(0, 0, 0, 0.055);
   --border: rgba(0, 0, 0, 0.1);
+  --scrollbar: rgba(0, 0, 0, 0.3);
   --text: #1b1b1b;
   --secondary: #5d5d5d;
   /* 묶음의 개수 같은 글자에도 써서, 밝은 바탕에서 읽힐 만큼(약 4:1) 진하게 둔다. */
@@ -43,6 +44,7 @@
     --card: rgba(255, 255, 255, 0.045);
     --hover: rgba(255, 255, 255, 0.07);
     --border: rgba(255, 255, 255, 0.1);
+    --scrollbar: rgba(255, 255, 255, 0.3);
     --text: #f3f3f3;
     --secondary: #b3b3b3;
     --tertiary: #7a7a7a;
@@ -101,8 +103,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 .row-item:focus-visible, .option:focus-visible { outline-offset: -2px; }
 /* 마우스로 누른 뒤 초점을 옮긴 곳(설정의 '뒤로' 등)에는 고리를 그리지 않는다. 키를 누르면 다시 보인다(panel.js). */
 .pointer-nav :focus-visible { outline: none; }
-/* Windows의 굵은 기본 스크롤바(17px)가 카드 오른쪽 여백을 먹지 않게 얇게 그린다. */
-.list, .settings-scroll, .menu-scroll, .onboarding { scrollbar-width: thin; }
+/* 스크롤바: macOS는 시스템 것을 쓴다. Windows와 Linux의 기본 스크롤바는 굵고 화살표 단추와 바탕이 있어 내용보다 눈에 띄므로,
+   Windows 11처럼 둥근 손잡이만 얇게 그린다(손잡이 둘레의 투명한 테두리가 여백이다). */
+[data-platform="darwin"] :is(.list, .settings-scroll, .menu-scroll, .onboarding) { scrollbar-width: thin; }
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-thumb { min-height: 32px; border: 3px solid transparent; border-radius: 5px; background: var(--scrollbar) content-box; }
+::-webkit-scrollbar-thumb:hover { border-width: 2px; background: var(--tertiary) content-box; }
 
 .icon { width: 14px; height: 14px; flex: none; }
 .spacer { flex: 1; min-width: 4px; }
@@ -647,7 +653,7 @@ code {
 .day { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: var(--control-sm); border-radius: var(--radius); background: var(--card); border: 1px solid var(--border); font-size: 11px; font-weight: 500; }
 .day:not(.selected):hover { background: var(--hover); }
 .day.selected { background: var(--accent); border-color: var(--accent); color: #fff; }
-.times { gap: 6px; padding: 2px 0 4px; }
+.times { gap: 6px; padding-top: 2px; padding-bottom: 4px; }
 .repo-level { display: flex; align-items: center; gap: 6px; padding: 3px 0 3px 24px; font-size: 11px; }
 .repo-level-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .icon-button.tiny { width: 20px; height: 20px; }

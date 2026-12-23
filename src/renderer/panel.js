@@ -194,10 +194,10 @@ function renderQuiet() {
   return `<div class="quiet-bar">${icon('moon', 'tint-purple')}<span>${esc(view.quiet.text)}</span><span class="spacer"></span>${resume}</div>`;
 }
 
-/** 패널을 마지막으로 닫은 뒤 쌓인 안 읽은 소식을 종류별 수로. 누르면 그 종류만 거른다. */
+/** 패널을 마지막으로 닫은 뒤 쌓인 안 읽은 소식을 종류별 수로. 누르면 그 종류만 거른다. 거른 목록이 비었으면 헷갈리지 않게 감춘다. */
 function renderSince() {
   const since = view.sinceLastSeen;
-  if (!since) return '';
+  if (!since || view.visibleCount === 0) return '';
   return `<div class="since-bar"><span class="since-title">${esc(format('%lld new since you last looked', since.count))}</span>
     ${since.buckets.map((bucket) => `<button type="button" class="since-chip" ${actionAttrs('setQuery', { search: `type:${bucket.type} is:unread` })}>${esc(bucket.label)} <strong>${bucket.count}</strong></button>`).join('')}</div>`;
 }
@@ -1330,6 +1330,7 @@ async function start() {
   locale = init.locale || 'en-US';
   platform = init.platform || platform;
   document.documentElement.lang = locale.slice(0, 2);
+  document.documentElement.dataset.platform = platform;
   if (init.accent) document.documentElement.style.setProperty('--accent', init.accent);
   setMaxHeight(init.maxHeight);
   $('#searchIcon').innerHTML = icon('search');

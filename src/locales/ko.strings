@@ -277,7 +277,7 @@
 "pr, merge, review, request, comment, commit" = "pr, merge, review, request, comment, commit";
 "unread, read, mine, mention, bot" = "unread, read, mine, mention, bot";
 "Put - in front to exclude" = "앞에 -를 붙이면 뺍니다";
-"Count" = "셀 것";
+"Count" = "세는 대상";
 "All unread" = "모든 안 읽음";
 "Keyboard" = "키보드";
 "Open GitBell from anywhere" = "어디서나 GitBell 열기";
