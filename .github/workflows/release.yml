@@ -91,7 +91,7 @@ jobs:
           gh release create "v$VERSION" installers/* --target "$GITHUB_SHA" --title "GitBell $VERSION" --notes-file "docs/release-notes/v$VERSION.md"
 
   npm:
-    needs: release
+    needs: [version, release]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -105,4 +105,16 @@ jobs:
       - name: Use an npm that supports trusted publishing
         run: npm install -g npm@^11.5.1
       - name: Publish the installer (npx gitbell)
-        run: npm publish --provenance --access public
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          # 손으로 먼저 배포했으면 할 일이 없다. 이 작업만 다시 실행해도 실패하지 않는다.
+          if npm view "gitbell@$VERSION" version >/dev/null 2>&1; then
+            echo "gitbell@$VERSION is already on npm."
+            exit 0
+          fi
+          # 신뢰 배포자가 등록되지 않았거나 값이 다르면 npm은 권한 오류 대신 E404로 답한다.
+          npm publish --provenance --access public || {
+            echo "::error::npm publish failed. If the error is E404, register the trusted publisher on npmjs.com (gitbell, Settings, Trusted Publisher, GitHub Actions: kgyujin/gitbell, release.yml), then re-run this job."
+            exit 1
+          }

@@ -66,7 +66,17 @@ jobs:
           node-version: 22
       - name: Install 0.5.3 with npx (the version people have now)
         if: runner.os != 'Linux'
-        run: npx -y gitbell@0.5.3
+        shell: bash
+        env:
+          # npm 레지스트리가 응답을 멈추면 기본값(5분)을 기다린 뒤 한 번에 실패했다. 1분만 기다리고 다시 시도한다.
+          npm_config_fetch_timeout: 60000
+        run: |
+          for attempt in 1 2 3; do
+            npx -y gitbell@0.5.3 && exit 0
+            echo "::warning::npx gitbell@0.5.3 failed (attempt $attempt of 3)"
+            sleep $((attempt * 10))
+          done
+          exit 1
       - name: Install the released app with the installer
         run: |
           node -e "require('./bin/gitbell.js').install({ version: '0.6.0' })"
@@ -90,6 +100,33 @@ jobs:
       - name: Check (Linux)
         if: runner.os == 'Linux'
         run: test -x ~/Applications/GitBell.AppImage && test -f ~/.local/share/applications/gitbell.desktop
+      # 앱 안의 '업데이트' 단추가 하는 일을 실제 Release 파일로 확인한다(0.6.0 → 0.8.2).
+      - name: Update in place, like the Update button
+        run: node test/ci/update-in-place.js 0.8.2
+      - name: Check the update (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          sleep 15
+          plutil -extract CFBundleShortVersionString raw ~/Applications/GitBell.app/Contents/Info.plist | grep -x 0.8.2
+          test ! -e ~/Applications/GitBell.app.old
+          pgrep -x GitBell
+      - name: Check the update (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\GitBell\GitBell.exe'
+          # 설치 파일은 창 없이 따로 돈다. 다 바꾸고 새 앱을 켤 때까지 최대 2분 기다린다.
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 2
+            if ((Test-Path $exe) -and (Get-Item $exe).VersionInfo.ProductVersion -like '0.8.2*' -and (Get-Process -Name GitBell -ErrorAction SilentlyContinue)) { break }
+          }
+          $version = (Get-Item $exe).VersionInfo.ProductVersion
+          if ($version -notlike '0.8.2*') { throw "still $version" }
+          if (-not (Get-Process -Name GitBell -ErrorAction SilentlyContinue)) { throw 'GitBell did not start again' }
+          if (-not (Test-Path (Join-Path $env:APPDATA 'GitBell'))) { throw 'settings should be kept' }
+      - name: Check the update (Linux)
+        if: runner.os == 'Linux'
+        run: test -x ~/Applications/GitBell.AppImage && test "$(stat -c %s ~/Applications/GitBell.AppImage)" = 122887378
       - name: Uninstall
         run: node bin/gitbell.js uninstall --purge
       - name: Check it is gone
