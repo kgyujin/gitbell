@@ -80,9 +80,12 @@ On GNOME, the tray icon needs the [AppIndicator extension](https://extensions.gn
 
 <img src="docs/readme/onboarding-en.png" alt="The Connect your GitHub account screen" width="360" align="right">
 
-If you use [GitHub CLI](https://cli.github.com), there's nothing to do: GitBell uses your `gh` login.
+GitBell walks you through it the first time it opens. No terminal needed:
 
-Otherwise, paste a [personal access token](https://github.com/settings/tokens/new?scopes=repo,notifications,read:org&description=GitBell) with `repo`, `notifications` and `read:org` into the app.
+1. Press **Open GitHub**. The page that creates a token (a key that lets GitBell read your activity) opens with the right permissions already selected. Scroll down and press **Generate token**.
+2. Copy the token and paste it into GitBell. It connects right away.
+
+If you're already signed in with [GitHub CLI](https://cli.github.com), there's nothing to do: GitBell uses your `gh` login. You don't need to install it for GitBell.
 
 > [!TIP]
 > Fine-grained tokens can't read notifications. GitBell still works with them, but it then checks only repositories with recent pushes.
@@ -181,7 +184,7 @@ Use a set of filters often? Click **Save view**, give it a name, and it becomes 
 **Notifications**, **List** and **General**. Under General:
 
 - **Open GitBell from anywhere.** A global shortcut opens and closes the panel from any app. The default is <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>G</kbd> (Mac: <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>G</kbd>). Change it or turn it off.
-- **Tray count.** Count all unread items or only the ones waiting on you. The tray bell has small cat ears, and it fills in when something is unread, so you can tell even with the count turned off.
+- **Tray count.** Count all unread items or only the ones waiting on you. The bell has small cat ears. With the count turned off, you can still tell when something is unread: the bell fills in on macOS, and gets a red dot on Windows and Linux.
 
 GitBell follows your system's light or dark appearance and language (English or Korean), and works with the keyboard and screen readers (VoiceOver, Narrator).
 
@@ -220,12 +223,14 @@ GitBell checks every few minutes (1, 2, 5, 10 or 15; default 1) and tries hard n
 ## Update and uninstall
 
 ```bash
-npx gitbell@latest                  # update
+npx gitbell@latest                  # update from the terminal
 npx gitbell uninstall               # remove the app, keep settings
 npx gitbell uninstall --purge       # also remove settings, history and the saved token
 ```
 
-When a new version is out, a banner appears at the top of the panel, plus a notification if notifications are on. Click it to open the download page; installing the new version keeps your settings and history.
+When a new version is out, a banner appears in the panel, plus a notification if notifications are on. Press **Update** and GitBell downloads it, checks that the file matches the one in the GitHub Release, installs it and opens again. Your settings and history are kept. **Later** hides the banner for a day; you can still update from the bottom of the settings screen.
+
+Some copies can't replace themselves: a `.deb` install, or an app in a folder you can't write to. There the button is **Download** and opens the download page.
 
 Without Node.js, uninstall your system's usual way. Settings and history are kept; delete the folder below to remove them too.
 
