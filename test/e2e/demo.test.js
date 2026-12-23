@@ -146,6 +146,21 @@ test('데모 패널: 트레이 아이콘을 그린다', async (t) => {
     return Promise.all([mac.x1, mac.x2, other.x1, other.x2].map(size));
   });
   assert.deepEqual(sizes, [18, 36, 16, 32]);
+
+  // Windows는 트레이에 1배 그림만 써서, 화면 배율에 맞는 크기 하나를 그린다. 선으로 그리면 불투명한 픽셀이 칸의 5~11%뿐이라 흐려 보인다.
+  const solid = await window.evaluate(async () => {
+    const canvas = document.querySelector('#trayCanvas');
+    const results = [];
+    for (const scale of [1, 1.25, 1.5, 2]) {
+      const images = drawTrayIcons(canvas, { unread: 0, showsCount: true, hasProblem: false, dark: true, scale });
+      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      const alphas = [...pixels].filter((_, index) => index % 4 === 3);
+      results.push({ size: canvas.width, x2: 'x2' in images, opaque: alphas.filter((a) => a > 250).length / alphas.length });
+    }
+    return results;
+  });
+  assert.deepEqual(solid.map(({ size, x2 }) => [size, x2]), [[16, false], [20, false], [24, false], [32, false]]);
+  for (const { size, opaque } of solid) assert.ok(opaque > 0.25, `${size}px: 불투명한 픽셀 ${Math.round(opaque * 100)}%`);
 });
 
 test('데모 패널: 창을 닫아도(Alt+F4) 없어지지 않고 숨는다', async (t) => {

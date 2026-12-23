@@ -182,6 +182,8 @@ function start() {
 // MARK: 패널
 
 function createPanel() {
+  // 화면 배율을 바꾸거나 모니터를 바꾸면 트레이 아이콘을 새 배율로 다시 그린다.
+  if (isWindows) screen.on('display-metrics-changed', () => updateTray());
   panel = new BrowserWindow({
     width: PANEL_WIDTH,
     height: 560,
@@ -312,7 +314,8 @@ function showOnboardingOnce() {
 // MARK: 트레이
 
 function createTray() {
-  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
+  const size = Math.round(16 * trayScale());
+  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: size, height: size, quality: 'best' }));
   tray.setToolTip('GitBell');
   tray.on('click', togglePanel);
   // Windows에서는 트레이 아이콘을 두 번 누르는 사람이 많다. 두 번째 누름이 패널을 닫지 않고 열어 둔다.
@@ -392,18 +395,21 @@ function updateTray() {
     const title = state.showsCount && state.unread > 0 && !state.hasProblem ? (state.unread > 99 ? '99+' : String(state.unread)) : '';
     if (tray.getTitle() !== title) tray.setTitle(title, { fontType: 'monospacedDigit' });
   }
-  const request = { ...state, dark: darkTaskbar(), template: isMac };
+  const request = { ...state, dark: darkTaskbar(), template: isMac, scale: isWindows ? trayScale() : null };
   const key = JSON.stringify(request);
   if (key === lastTrayKey || panel.webContents.isLoading()) return;
   lastTrayKey = key;
+/** Windows 트레이 아이콘을 그릴 배율. Electron이 1배 그림만 쓰므로 화면 배율만큼 크게 그려 준다. 다른 OS는 1배·2배를 함께 넘긴다. */
+const trayScale = () => (isWindows ? screen.getPrimaryDisplay().scaleFactor : 1);
+
   panel.webContents.send('draw-tray', request);
 }
 
 function setTrayImage(images) {
-  if (!images || typeof images.x1 !== 'string' || typeof images.x2 !== 'string') return;
+  if (!images || typeof images.x1 !== 'string') return;
   const image = nativeImage.createEmpty();
   image.addRepresentation({ scaleFactor: 1, dataURL: images.x1 });
-  image.addRepresentation({ scaleFactor: 2, dataURL: images.x2 });
+  if (typeof images.x2 === 'string') image.addRepresentation({ scaleFactor: 2, dataURL: images.x2 });
   if (image.isEmpty()) return;
   if (isMac) image.setTemplateImage(true);
   tray.setImage(image);
