@@ -27,11 +27,6 @@
 "Reset filters" = "필터 초기화";
 
 /* 0.4.0: 내 PR, 단축키 */
-"Mine" = "내 PR";
-"Show only others' activity on pull requests you opened. Notifications aren't affected." = "목록에서 내가 올린 PR에 다른 사람이 한 활동만 봅니다. 알림에는 영향이 없습니다.";
-"Search (⌘F)" = "검색 (⌘F)";
-"Refresh (⌘R)" = "새로고침 (⌘R)";
-"Settings (⌘,)" = "설정 (⌘,)";
 
 /* 우클릭 메뉴·새 버전 */
 "Open in browser" = "브라우저에서 열기";
@@ -53,11 +48,6 @@
 "Comments" = "댓글";
 "Comments on pull requests and issues" = "PR과 이슈에 달린 댓글";
 "Pushes, force pushes and new branches" = "push, 강제 push, 새 브랜치";
-"macOS notifications are allowed" = "macOS 알림이 허용되어 있습니다";
-"Notifications are turned off in macOS" = "macOS에서 알림이 꺼져 있습니다";
-"Open System Settings" = "시스템 설정 열기";
-"GitBell hasn't asked for permission yet" = "아직 알림 권한을 요청하지 않았습니다";
-"Allow" = "허용하기";
 "Send test" = "테스트 알림";
 "Test notification" = "테스트 알림";
 "Notifications are working. Click to open GitHub." = "알림이 잘 옵니다. 누르면 GitHub이 열립니다.";
@@ -66,7 +56,6 @@
 "List" = "목록";
 "Hide bot activity" = "봇 활동 숨기기";
 "Accounts ending in [bot], like CI or review bots" = "CI·리뷰 봇처럼 이름이 [bot]으로 끝나는 계정";
-"Show unread count in menu bar" = "메뉴 막대에 안 읽은 수 표시";
 "Hidden repositories" = "숨긴 저장소";
 "Right-click an item to hide its repository." = "항목을 우클릭하면 그 저장소를 숨길 수 있습니다.";
 "Show" = "다시 보이기";
@@ -124,11 +113,8 @@
 "Repository: %@" = "저장소: %@";
 "Sort: %@" = "정렬: %@";
 "%lld min" = "%lld분";
-"Show notifications" = "알림 표시";
 "Include my own activity" = "내 활동도 표시";
 "Open at login" = "로그인 시 자동 실행";
-"Allow GitBell in System Settings → General → Login Items." = "시스템 설정 → 일반 → 로그인 항목에서 GitBell을 허용하세요.";
-"Open Login Items" = "로그인 항목 열기";
 "Quit GitBell" = "GitBell 종료";
 "Connected with GitHub CLI" = "GitHub CLI로 연결됨";
 "Connected with a personal access token" = "개인 액세스 토큰으로 연결됨";
@@ -150,9 +136,7 @@
 "GitHub CLI is installed on this computer. Run this in a terminal, then check again." = "이 컴퓨터에 GitHub CLI가 있습니다. 터미널에서 아래 명령을 실행한 뒤 '다시 확인'을 누르세요.";
 "Copy" = "복사";
 "This GitHub token is invalid or expired. Copy it again, or create a new one below." = "이 GitHub 토큰은 잘못됐거나 만료됐습니다. 다시 복사해 붙여넣거나, 아래에서 새로 만드세요.";
-"Run this in Terminal, then check again." = "터미널에서 아래 명령을 실행한 뒤 '다시 확인'을 누르세요.";
 "Check again" = "다시 확인";
-"Your token is stored only in the macOS Keychain on this Mac." = "토큰은 이 Mac의 키체인에만 저장됩니다.";
 
 /* 영어 단수형(개수가 1일 때). 한국어는 복수형과 같은 번역을 쓴다. */
 "Pushed %lld commit" = "커밋 %lld개 push";

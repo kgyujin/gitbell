@@ -106,8 +106,6 @@ function createL10n({ korean, strings = korean ? loadKoreanStrings() : new Map()
   /** 본문 한 줄. 비어 있으면 종류 이름으로 대신한다. */
   const title = (event) => event.title || kindLabel(event);
 
-  const categoryLabel = (category) => ({ pullRequests: t('PRs'), reviews: t('Reviews'), commits: t('Commits') }[category] || t('All'));
-
   const groupLabel = (group) => t({
     newPullRequests: 'New pull requests', merges: 'Merged or closed', reviews: 'Reviews', comments: 'Comments', commits: 'Commits',
   }[group]);
@@ -153,10 +151,10 @@ function createL10n({ korean, strings = korean ? loadKoreanStrings() : new Map()
 
   return {
     korean, locale, t, format, kindLabel, target, displayName, headline, title,
-    categoryLabel, groupLabel, groupDetail, sortLabel, dayTitle, sectionTitle, clock, summaryLabel, summaryLine,
+    groupLabel, groupDetail, sortLabel, dayTitle, sectionTitle, clock, summaryLabel, summaryLine,
   };
 }
 
 module.exports = {
-  parseStrings, loadKoreanStrings, prefersKorean, createL10n, pluralKey, SINGULAR, KOREAN_STRINGS,
+  parseStrings, loadKoreanStrings, prefersKorean, createL10n, SINGULAR,
 };

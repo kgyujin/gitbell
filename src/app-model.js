@@ -9,12 +9,12 @@ const Poller = require('./core/poller');
 const Attention = require('./core/attention');
 const Snooze = require('./core/snooze');
 const MyReviews = require('./core/my-reviews');
+const { isBot } = require('./core/event-builder');
 const { categoryOf, repoName, EventKind } = require('./core/models');
 
 /** 활동 종류 전체(검색용 화면 이름을 만들 때 쓴다). */
 const KINDS = Object.values(EventKind);
-const { isBot } = require('./core/event-builder');
-
+/** 고를 수 있는 확인 주기(분). */
 const REFRESH_CHOICES = [1, 2, 5, 10, 15];
 /** 패널을 열고 닫는 전역 단축키 기본값(Electron accelerator). 빈 문자열이면 쓰지 않는다. */
 const DEFAULT_SHORTCUT = 'CommandOrControl+Shift+G';
@@ -136,7 +136,7 @@ class AppModel {
    *   postSummary?(summary: {title: string, body: string}, playsSound: boolean): void,
    *   dismiss?(ids: string[], includeSummaries: boolean): void}} deps.notifier
    * @param {{openURL(url: string): void, copyText(text: string): void, getLaunchAtLogin(): boolean,
-   *          setLaunchAtLogin(on: boolean): void, openNotificationSettings(): void, quit(): void}} deps.system
+   *          setLaunchAtLogin(on: boolean): void}} deps.system
    * @param {ReturnType<import('./l10n').createL10n>} deps.l10n
    * @param {string} deps.version
    * @param {() => Promise<string|null>} [deps.fetchLatestVersion]
@@ -309,50 +309,64 @@ class AppModel {
         account = this.accountGeneration;
       }
       this.lastTokenValue = token.value;
-      const unreadBefore = new Set(this.state.history.filter((e) => e.isUnread).map((e) => e.id));
       const readAll = this.readAllNext === true;
       this.readAllNext = false;
       const result = await Poller.refresh(api, this.state,
         { now: this.deps.now(), includeOwn: this.settings.includeOwnActivity, readAll });
       // 확인하는 동안 토큰이 바뀌었으면 예전 계정의 결과라 버린다(곧 다시 확인한다).
       if (account !== this.accountGeneration) return;
-      // 새로고침이 도는 동안 사용자가 바꾼 읽음 표시를 지킨다.
-      this.state = WatchState.adoptingReadMarks(result.state, this.state);
-      // GitHub에서 읽은 PR·이슈의 활동은 GitBell에서도 읽음으로 바꾼다(알림 센터의 알림도 지운다).
-      const readOnGitHub = WatchState.applyGitHubReads(this.state, result.newEvents.map((event) => event.id));
-      if (readOnGitHub.length && this.deps.notifier.dismiss) this.deps.notifier.dismiss(readOnGitHub, false);
-      // 미뤄 둔 항목 중 때가 됐거나 같은 PR에 새 활동이 생긴 것을 다시 안 읽음으로 돌린다.
-      const woke = Snooze.wake(this.state, result.newEvents, this.deps.now());
-      // 확인 사이에 GitHub에서 이미 읽은 새 활동은 알리지 않는다.
-      const stillUnread = this.unreadIds();
-      const toNotify = Prefs.eventsToNotify(result.newEvents.filter((event) => stillUnread.has(event.id)),
-        this.settings.notificationPrefs, this.settings.display, this.state.me);
-      // 정한 때가 되어 돌아온 항목은 알림 범위와 상관없이 알린다(사용자가 직접 부탁한 알림이다).
-      this.notify([...toNotify, ...woke.byTime.filter((event) => Prefs.shows(this.settings.display, event))]);
-      this.maybeDigest();
-      this.saveCheckedState();
-      // 기록이 넘쳐 목록에서 빠진 안 읽은 항목의 알림은 알림 센터에서도 지운다(누를 곳이 없는 알림이 남지 않게).
-      const kept = new Set(this.state.history.map((e) => e.id));
-      const dropped = [...unreadBefore].filter((id) => !kept.has(id));
-      if (dropped.length && this.deps.notifier.dismiss) this.deps.notifier.dismiss(dropped, false);
-      if (result.failedRepos.length) this.problem = { type: 'partial', repos: result.failedRepos };
-      else this.problem = result.notificationsUnavailable ? { type: 'limited' } : null;
+      this.adopt(result);
     } catch (error) {
       if (account !== this.accountGeneration) return;
       if (error && error.kind === 'unauthorized') {
         this.cachedToken = null;
         // 기억해 둔 토큰이 그사이 바뀌었을 수 있다(gh auth login을 다시 함). 새로 찾아 한 번 더 확인한다.
-        if (usedCachedToken) this.refreshAgain = true;
-        else this.problem = { type: 'unauthorized' };
+        if (usedCachedToken) {
+          this.refreshAgain = true;
+          return;
+        }
       }
-      else if (error && error.kind === 'rateLimited') {
+      this.problem = this.problemFrom(error);
+    }
+  }
+
+  /** 확인 결과(Poller.refresh)를 상태에 반영하고, 새 활동을 알리고, 저장한다. */
+  adopt(result) {
+    const unreadBefore = this.unreadIds();
+    // 새로고침이 도는 동안 사용자가 바꾼 읽음 표시를 지킨다.
+    this.state = WatchState.adoptingReadMarks(result.state, this.state);
+    // GitHub에서 읽은 PR·이슈의 활동은 GitBell에서도 읽음으로 바꾼다(알림 센터의 알림도 지운다).
+    const readOnGitHub = WatchState.applyGitHubReads(this.state, result.newEvents.map((event) => event.id));
+    if (readOnGitHub.length && this.deps.notifier.dismiss) this.deps.notifier.dismiss(readOnGitHub, false);
+    // 미뤄 둔 항목 중 때가 됐거나 같은 PR에 새 활동이 생긴 것을 다시 안 읽음으로 돌린다.
+    const woke = Snooze.wake(this.state, result.newEvents, this.deps.now());
+    // 확인 사이에 GitHub에서 이미 읽은 새 활동은 알리지 않는다.
+    const stillUnread = this.unreadIds();
+    const toNotify = Prefs.eventsToNotify(result.newEvents.filter((event) => stillUnread.has(event.id)),
+      this.settings.notificationPrefs, this.settings.display, this.state.me);
+    // 정한 때가 되어 돌아온 항목은 알림 범위와 상관없이 알린다(사용자가 직접 부탁한 알림이다).
+    this.notify([...toNotify, ...woke.byTime.filter((event) => Prefs.shows(this.settings.display, event))]);
+    this.maybeDigest();
+    this.saveCheckedState();
+    // 기록이 넘쳐 목록에서 빠진 안 읽은 항목의 알림은 알림 센터에서도 지운다(누를 곳이 없는 알림이 남지 않게).
+    const kept = new Set(this.state.history.map((e) => e.id));
+    const dropped = [...unreadBefore].filter((id) => !kept.has(id));
+    if (dropped.length && this.deps.notifier.dismiss) this.deps.notifier.dismiss(dropped, false);
+    if (result.failedRepos.length) this.problem = { type: 'partial', repos: result.failedRepos };
+    else this.problem = result.notificationsUnavailable ? { type: 'limited' } : null;
+  }
+
+  /** 확인하다 난 오류를 화면에 보일 문제로 바꾼다. */
+  problemFrom(error) {
+    switch (error && error.kind) {
+      case 'unauthorized': return { type: 'unauthorized' };
+      case 'http': return { type: 'network', detail: `HTTP ${error.status} ${error.message}`.trim() };
+      case 'rateLimited': {
         // GitHub의 한도 창은 1시간이다. 이 PC 시계가 틀려 다시 쓸 시각이 아주 멀어 보여도 1시간 넘게 쉬지 않는다.
         const limit = Date.parse(this.deps.now()) + 3600 * 1000;
-        const resetAt = error.resetAt ? new Date(Math.min(Date.parse(error.resetAt), limit)).toISOString() : null;
-        this.problem = { type: 'rateLimited', resetAt };
+        return { type: 'rateLimited', resetAt: error.resetAt ? new Date(Math.min(Date.parse(error.resetAt), limit)).toISOString() : null };
       }
-      else if (error && error.kind === 'http') this.problem = { type: 'network', detail: `HTTP ${error.status} ${error.message}`.trim() };
-      else this.problem = { type: 'network', detail: this.networkDetail(error) };
+      default: return { type: 'network', detail: this.networkDetail(error) };
     }
   }
 
@@ -374,7 +388,7 @@ class AppModel {
     if (this.state.missedWhileQuiet.length) {
       const missed = new Set(this.state.missedWhileQuiet);
       this.state.missedWhileQuiet = [];
-      const pending = [...this.waitingCandidates().filter((event) => event.isUnread && missed.has(event.id)),
+      const pending = [...this.visibleHistory().filter((event) => event.isUnread && missed.has(event.id)),
         ...events.filter((event) => !missed.has(event.id))];
       if (pending.length && this.deps.notifier.postSummary) {
         this.deps.notifier.postSummary({
@@ -395,7 +409,7 @@ class AppModel {
     const { due, mark } = Prefs.digestDue(prefs, this.state.digestAt, now);
     if (!mark) return;
     this.state.digestAt = mark;
-    const unread = this.waitingCandidates().filter((event) => event.isUnread);
+    const unread = this.visibleHistory().filter((event) => event.isUnread);
     if (!due || unread.length === 0 || !this.deps.notifier.postSummary) return;
     this.deps.notifier.postSummary({
       title: this.l10n.format('%lld unread updates', unread.length),
@@ -425,14 +439,9 @@ class AppModel {
 
   // MARK: 목록
 
-  /** 목록에 보이는 항목: 숨긴 저장소·봇과 미뤄 둔 항목을 뺀다. */
+  /** 필터와 상관없이 보이는 항목 전체: 숨긴 저장소·봇과 미뤄 둔 항목을 뺀다. */
   visibleHistory() {
     return Prefs.visible(this.settings.display, this.state.history).filter((event) => !this.state.snoozed[event.id]);
-  }
-
-  /** 요약·'나를 기다리는 일'이 보는 항목(필터와 상관없이 보이는 항목 전체). */
-  waitingCandidates() {
-    return this.visibleHistory();
   }
 
   /** 아래 목록에 그릴 항목: 펼친 '나를 기다리는 일'에 있는 항목은 빼 두 번 보이지 않게 한다. */
@@ -1002,8 +1011,8 @@ class AppModel {
   /**
    * 파일에 쓰지 못해도(Windows에서 백신·OneDrive가 파일을 잡고 있음, 디스크 가득 참) 앱은 그대로 돈다.
    * 상태는 메모리에 있으니 다음에 저장할 때 다시 쓴다. 저장 오류로 확인 반복이 멈추거나 알림이 빠지지 않게 한다.
+   * @returns {boolean} 저장했는지(데모는 저장한 것으로 본다)
    */
-  /** @returns {boolean} 저장했는지(데모는 저장한 것으로 본다). */
   saveState() {
     if (this.demo) return true;
     try {
@@ -1233,4 +1242,4 @@ class AppModel {
   }
 }
 
-module.exports = { AppModel, defaultSettings, normalizeSettings, REFRESH_CHOICES, URLS, DEFAULT_SHORTCUT };
+module.exports = { AppModel, normalizeSettings, URLS, DEFAULT_SHORTCUT };

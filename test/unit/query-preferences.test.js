@@ -1,4 +1,4 @@
-// ActivityQueryTests.swift, PreferencesTests.swift, ReleaseReviewTests.swift를 옮긴 검증.
+// 목록 필터·정렬·묶음(activity-query)과 알림·표시 설정(preferences)의 검증.
 'use strict';
 
 const test = require('node:test');
@@ -90,14 +90,14 @@ test('Query: 저장소 요약', () => {
   assert.equal(summaries[0].name, 'web');
 });
 
-test('WatchState: 한 저장소만 읽음 표시', () => {
+test('WatchState: 고른 항목만 읽음 표시', () => {
   const state = WatchState.createState();
   state.history = events();
-  WatchState.markRepoRead(state, 'acme/web');
-  assert.equal(WatchState.unreadCount(state), 0);
+  WatchState.markReadIds(state, ['1', '3']);
+  assert.deepEqual(state.history.filter((e) => e.isUnread), []);
   state.history[1].isUnread = true;
-  WatchState.markRepoRead(state, 'acme/web');
-  assert.equal(WatchState.unreadCount(state), 1, '다른 저장소는 그대로');
+  WatchState.markReadIds(state, ['1', '3']);
+  assert.deepEqual(ids(state.history.filter((e) => e.isUnread)), ['2'], '다른 항목은 그대로');
 });
 
 // MARK: 설정
@@ -177,7 +177,7 @@ test('Prefs: 버전 비교', () => {
   assert.equal(Prefs.isNewerVersion('0.0.0-stage', '0.2.0'), false);
 });
 
-// MARK: 0.4.0 배포 전 검토(ReleaseReviewTests.swift)
+// MARK: 0.4.0 배포 전 검토
 
 const reviewSince = '2026-11-09T05:00:00Z';
 const reviewRecent = '2026-11-09T05:30:00Z';

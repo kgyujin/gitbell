@@ -2,7 +2,7 @@
 // AI나 추가 API 호출 없이, 이미 읽는 자료(PR 목록의 requested_reviewers, 알림함의 reason, 댓글 본문)로 가린다.
 'use strict';
 
-const { EventKind, makeEvent, time } = require('./models');
+const { EventKind, makeEvent, sameLogin, time } = require('./models');
 const { isOnMyPullRequest } = require('./activity-query');
 
 /** 목록에서 사라진 PR의 요청을 이만큼은 기억한다(PR 목록은 최근 바뀐 30개만 읽어 오래된 요청이 빠질 수 있다). */
@@ -12,8 +12,6 @@ const FEEDBACK_KINDS = new Set([EventKind.reviewApproved, EventKind.reviewChange
 
 /** PR 목록의 요청 대상: 줄인 모양(로그인 문자열)과 GitHub 원래 모양({login}) 모두 받는다. */
 const loginOf = (value) => (typeof value === 'string' ? value : value && value.login);
-
-const sameLogin = (a, b) => typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
 
 /**
  * 알림함에서 리뷰 요청 때문에 온 스레드('owner/repo#번호'). 팀에 온 리뷰 요청은 PR 목록만으로는 내가 그 팀인지 몰라 이것으로 안다.
@@ -112,5 +110,5 @@ function waitingOnMe(events, state) {
 }
 
 module.exports = {
-  requestedThreadKeys, reviewRequestsFrom, mergeReviewRequests, isStillRequested, isAboutMe, isRelated, waitingOnMe, REQUEST_KEEP_MS,
+  requestedThreadKeys, reviewRequestsFrom, mergeReviewRequests, isAboutMe, isRelated, waitingOnMe,
 };

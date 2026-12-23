@@ -86,9 +86,14 @@ function createResponseCache({ limit = 200, byteLimit = 8 * 1024 * 1024 } = {}) 
   };
 }
 
-/** 커밋 비교(compare)와 커밋 한 개(commits/…)는 push마다 한 번만 읽고 본문(변경 내용 포함)이 커서 보관하지 않는다. */
+/** 커밋 비교(compare)와 커밋 한 개(git/commits/…)는 push마다 한 번만 읽어 보관하지 않는다. */
 function isReusable(path) {
   return !path.includes('/compare/') && !path.includes('/commits/');
+}
+
+/** 응답 헤더 하나. 테스트용 가짜 응답에는 headers가 없을 수 있어 막아 둔다. */
+function headerOf(response, name) {
+  return response.headers && typeof response.headers.get === 'function' ? response.headers.get(name) : null;
 }
 
 /**
@@ -99,6 +104,36 @@ function isReusable(path) {
  */
 function createGitHubAPI({ token, baseURL = 'https://api.github.com/', fetch: fetchImpl = fetch, timeoutMs = 20000, cache = null }) {
   const base = baseURL.endsWith('/') ? baseURL : `${baseURL}/`;
+
+  /** 요청 하나를 보낸다. 연결 실패와 401은 어떤 요청이든 같은 오류(GitHubError)로 바꾼다. */
+  async function send(path, { headers = {}, ...options } = {}) {
+    let response;
+    try {
+      response = await fetchImpl(new URL(path, base), {
+        ...options,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'GitBell',
+          ...headers,
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      throw new GitHubError('network', error && error.message ? error.message : String(error));
+    }
+    if (response.status === 401) throw new GitHubError('unauthorized', '', 401);
+    return response;
+  }
+
+  /** 본문을 읽는다. 2xx가 아니면 오류로 바꾼다. */
+  async function bodyOf(response) {
+    const text = await response.text();
+    if (response.status < 200 || response.status >= 300) throw failure(response, text);
+    return text;
+  }
+
   return {
     /** 마지막 응답이 알려 준 남은 API 한도. 모르면 null. */
     remaining() { return cache ? cache.remaining : null; },
@@ -117,54 +152,26 @@ function createGitHubAPI({ token, baseURL = 'https://api.github.com/', fetch: fe
     async get(path, { slim = null } = {}) {
       // 토큰이 바뀌었으면 보관소를 비운다(만드는 쪽이 따로 챙기지 않아도 다른 계정의 응답을 쓰지 않는다).
       if (cache) cache.use(token);
-      const url = new URL(path, base);
-      const key = url.href;
+      const key = new URL(path, base).href;
       const cached = cache && isReusable(path) ? cache.get(key, token) : null;
-      const headers = {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'GitBell',
-      };
-      if (cached) headers['If-None-Match'] = cached.etag;
-      let response;
-      try {
-        response = await fetchImpl(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
-      } catch (error) {
-        throw new GitHubError('network', error && error.message ? error.message : String(error));
-      }
-      const headerValue = (name) => (response.headers && typeof response.headers.get === 'function' ? response.headers.get(name) : null);
-      if (cache && headerValue('x-ratelimit-remaining') != null) cache.noteRemaining(Number(headerValue('x-ratelimit-remaining')));
-      if (response.status === 401) throw new GitHubError('unauthorized', '', 401);
+      const response = await send(path, { headers: cached ? { 'If-None-Match': cached.etag } : {} });
+      const remaining = headerOf(response, 'x-ratelimit-remaining');
+      if (cache && remaining != null) cache.noteRemaining(Number(remaining));
       // 바뀐 것이 없다: 보관한 본문을 그대로 쓴다(이 응답은 API 한도에 세지 않는다).
       if (response.status === 304 && cached) {
         // 본문이 없어도 끝까지 읽어야 연결을 다음 요청에 다시 쓴다(undici fetch).
         await response.text().catch(() => '');
         return JSON.parse(cached.text);
       }
-      const text = await response.text();
-      if (response.status < 200 || response.status >= 300) throw failure(response, text);
+      const text = await bodyOf(response);
       const body = slim ? slim(JSON.parse(text)) : JSON.parse(text);
-      // 테스트용 가짜 응답에는 headers가 없을 수 있어 막아 둔다.
-      const etag = response.headers && typeof response.headers.get === 'function' ? response.headers.get('etag') : null;
+      const etag = headerOf(response, 'etag');
       if (cache && etag && isReusable(path)) cache.set(key, { etag, text: slim ? JSON.stringify(body) : text }, token);
       return body;
     },
     /** 본문 없는 PATCH(알림 스레드 읽음 표시 등). 성공하면 아무것도 돌려주지 않는다. */
     async patch(path) {
-      let response;
-      try {
-        response = await fetchImpl(new URL(path, base), {
-          method: 'PATCH',
-          headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'GitBell' },
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-      } catch (error) {
-        throw new GitHubError('network', error && error.message ? error.message : String(error));
-      }
-      if (response.status === 401) throw new GitHubError('unauthorized', '', 401);
-      const text = await response.text();
-      if (response.status < 200 || response.status >= 300) throw failure(response, text);
+      await bodyOf(await send(path, { method: 'PATCH' }));
     },
     /**
      * GraphQL 질의 하나를 보낸다. GraphQL 한도(시간당 5,000점)는 REST 한도와 따로 세므로,
@@ -172,21 +179,10 @@ function createGitHubAPI({ token, baseURL = 'https://api.github.com/', fetch: fe
      * 일부 항목만 못 읽은 오류(errors와 data가 함께 옴)는 data를 그대로 돌려준다.
      */
     async graphql(query, variables = {}) {
-      let response;
-      try {
-        response = await fetchImpl(new URL('graphql', base), {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'GitBell' },
-          body: JSON.stringify({ query, variables }),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-      } catch (error) {
-        throw new GitHubError('network', error && error.message ? error.message : String(error));
-      }
-      if (response.status === 401) throw new GitHubError('unauthorized', '', 401);
-      const text = await response.text();
-      if (response.status < 200 || response.status >= 300) throw failure(response, text);
-      const body = JSON.parse(text);
+      const response = await send('graphql', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }),
+      });
+      const body = JSON.parse(await bodyOf(response));
       const errors = Array.isArray(body.errors) ? body.errors : [];
       if (errors.some((error) => error && error.type === 'RATE_LIMITED')) throw new GitHubError('rateLimited', errors[0].message || '', 200);
       if (!body.data) throw new GitHubError('http', (errors[0] && errors[0].message) || 'GraphQL error', response.status);
@@ -204,13 +200,11 @@ function failure(response, text) {
   } catch {
     // 본문이 JSON이 아니면 상태 코드만 알린다.
   }
-  // 헤더가 없는 응답(테스트용 가짜 fetch 등)에서도 멈추지 않게 한다.
-  const header = (name) => (response.headers && typeof response.headers.get === 'function' ? response.headers.get(name) : null);
   const limit = detectRateLimit({
     status: response.status,
-    remaining: header('x-ratelimit-remaining'),
-    reset: header('x-ratelimit-reset'),
-    retryAfter: header('retry-after'),
+    remaining: headerOf(response, 'x-ratelimit-remaining'),
+    reset: headerOf(response, 'x-ratelimit-reset'),
+    retryAfter: headerOf(response, 'retry-after'),
     message,
   });
   if (limit) return new GitHubError('rateLimited', message, response.status, limit.resetAt);

@@ -40,72 +40,96 @@ const DEFAULT_CONFIG = Object.freeze({
   lowBudget: 300,
 });
 
-/**
- * retrySince: 지난 확인 때 읽지 못한 저장소와, 다음에 거기서부터 다시 읽을 시각(ISO).
- * 일부 저장소가 실패해도 lastChecked는 앞으로 가므로, 이 값이 없으면 그 저장소의 그 사이 활동이 빠진다.
- */
-/**
- * lastRead: 저장소마다 마지막으로 다 읽은 시각(ISO). 다음에 거기서부터 읽고, 바뀐 신호가 없으면 quietRecheck가 지날 때까지 읽지 않는다.
- */
-/**
- * signals: 저장소마다 마지막으로 읽을 때 본 바뀐 신호 {pushedAt, threadAt, reads}(repoSignals). 신호가 그대로면 다시 읽지 않는다.
- */
-/**
- * threads: 기록에 있는 PR·이슈의 GitHub 알림 스레드(읽음 동기화용). 키는 'owner/repo#번호'.
- *   {id, unread, lastReadAt, updatedAt, appliedReadAt, syncedAt} — appliedReadAt: GitBell에 이미 반영한 lastReadAt.
- *   syncedAt: GitBell이 GitHub에서 읽음으로 바꾼 시각(그 읽음을 다시 GitBell에 반영하지 않으려고 둔다).
- */
-/**
- * reviewRequests: 저장소별로 지금 내 리뷰를 기다리는 PR(Attention.mergeReviewRequests).
- * snoozed: '나중에' 미룬 항목 { id: {until} }. until: 다시 보일 시각(ISO, null이면 같은 PR·이슈에 새 활동이 생길 때까지).
- * lastSeenAt: 패널을 마지막으로 닫은 시각('마지막으로 본 뒤' 요약). digestAt: 하루 요약 알림을 마지막으로 보낸 시각.
- * missedWhileQuiet: 알림을 쉬는 동안 알리지 않은 항목 id(다시 시작할 때 요약 알림 하나로 알린다).
- * openPulls: 저장소별로 다른 사람이 연 열린 PR(초안 제외). myReviews: 내가 리뷰한 PR {'owner/repo#번호': {...}}. '내 리뷰'에 쓴다(my-reviews.js).
- * reviewsKnown: 목록에 있는 PR의 리뷰를 한 번 다 읽어 '내 리뷰'를 채운 저장소 {repo: 시각}(Poller.seedReviews).
- */
+/** 빈 상태. 시각은 모두 ISO 문자열이다. */
 function createState() {
-  return { version: CURRENT_VERSION, me: '', lastChecked: null, seen: {}, history: [], checkedRepos: [], retrySince: {}, lastRead: {}, signals: {}, threads: {},
-    reviewRequests: {}, snoozed: {}, lastSeenAt: null, digestAt: null, missedWhileQuiet: [],
-    openPulls: {}, myReviews: {}, reviewsKnown: {} };
+  return {
+    version: CURRENT_VERSION,
+    me: '',
+    lastChecked: null,
+    /** 본 항목 {id: 본 시각}. seenRetention이 지나면 잊는다. */
+    seen: {},
+    history: [],
+    checkedRepos: [],
+    /**
+     * 지난 확인 때 읽지 못한 저장소와, 다음에 거기서부터 다시 읽을 시각.
+     * 일부 저장소가 실패해도 lastChecked는 앞으로 가므로, 이 값이 없으면 그 저장소의 그 사이 활동이 빠진다.
+     */
+    retrySince: {},
+    /** 저장소마다 마지막으로 다 읽은 시각. 다음에 거기서부터 읽는다. */
+    lastRead: {},
+    /** 저장소마다 마지막으로 읽을 때 본 바뀐 신호 {pushedAt, threadAt, reads}(repoSignals). 신호가 그대로면 다시 읽지 않는다. */
+    signals: {},
+    /**
+     * 기록에 있는 PR·이슈의 GitHub 알림 스레드(읽음 동기화용). 키는 'owner/repo#번호'.
+     * {id, unread, lastReadAt, updatedAt, appliedReadAt, syncedAt} — appliedReadAt: GitBell에 이미 반영한 lastReadAt.
+     * syncedAt: GitBell이 GitHub에서 읽음으로 바꾼 시각(그 읽음을 다시 GitBell에 반영하지 않으려고 둔다).
+     */
+    threads: {},
+    /** 저장소별로 지금 내 리뷰를 기다리는 PR(Attention.mergeReviewRequests). */
+    reviewRequests: {},
+    /** '나중에' 미룬 항목 {id: {until}}. until: 다시 보일 시각. null이면 같은 PR·이슈에 새 활동이 생길 때까지. */
+    snoozed: {},
+    /** 패널을 마지막으로 닫은 시각('마지막으로 본 뒤' 요약). */
+    lastSeenAt: null,
+    /** 하루 요약 알림을 마지막으로 보낸 시각. */
+    digestAt: null,
+    /** 알림을 쉬는 동안 알리지 않은 항목 id(다시 시작할 때 요약 알림 하나로 알린다). */
+    missedWhileQuiet: [],
+    /** 저장소별로 다른 사람이 연 열린 PR(초안 제외). '내 리뷰'에 쓴다(my-reviews.js). */
+    openPulls: {},
+    /** 내가 리뷰한 PR {'owner/repo#번호': {...}}. */
+    myReviews: {},
+    /** 목록에 있는 PR의 리뷰를 한 번 다 읽어 '내 리뷰'를 채운 저장소 {repo: 시각}(Poller.seedReviews). */
+    reviewsKnown: {},
+  };
+}
+
+const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const isTime = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value));
+const isPull = (value) => isObject(value) && Number.isInteger(value.number) && isTime(value.updatedAt);
+
+/** 객체에서 값이 올바른 항목만 남긴다. 객체가 아니면 빈 객체. */
+function validEntries(value, isValid) {
+  return Object.fromEntries(Object.entries(isObject(value) ? value : {}).filter(([, item]) => isValid(item)));
+}
+
+/** 저장소별 PR 목록에서 올바른 PR만 남기고, 남은 PR이 없는 저장소는 뺀다. */
+function validPulls(value) {
+  const lists = Object.entries(validEntries(value, Array.isArray)).map(([repo, list]) => [repo, list.filter(isPull)]);
+  return Object.fromEntries(lists.filter(([, list]) => list.length));
 }
 
 /**
  * 형식이 다르거나 망가진 상태면 로그인 이름만 남기고 비운다. 시각이 망가진 값은 버린다(확인마다 오류로 멈추지 않게).
  */
 function migrated(state) {
-  if (state && state.version === CURRENT_VERSION && Array.isArray(state.history)) {
-    const valid = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value));
-    const merged = { ...createState(), ...state };
-    if (merged.lastChecked != null && !valid(merged.lastChecked)) merged.lastChecked = null;
-    merged.history = merged.history.filter((event) => event && valid(event.time));
-    merged.retrySince = Object.fromEntries(Object.entries(merged.retrySince || {}).filter(([, value]) => valid(value)));
-    merged.lastRead = Object.fromEntries(Object.entries(merged.lastRead || {}).filter(([, value]) => valid(value)));
-    merged.threads = merged.threads && typeof merged.threads === 'object' ? merged.threads : {};
-    merged.signals = merged.signals && typeof merged.signals === 'object' ? merged.signals : {};
-    // 0.7.0까지 있던 활동 차트의 날짜별 합계는 더 쓰지 않는다.
-    delete merged.daily;
-    delete merged.dailyStartedAt;
-    delete merged.backfill;
-    const object = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
-    merged.reviewRequests = Object.fromEntries(Object.entries(object(merged.reviewRequests))
-      .map(([repo, list]) => [repo, Array.isArray(list) ? list.filter((r) => r && Number.isInteger(r.number) && valid(r.updatedAt)) : []])
-      .filter(([, list]) => list.length));
-    merged.snoozed = Object.fromEntries(Object.entries(object(merged.snoozed))
-      .filter(([, snooze]) => snooze && typeof snooze === 'object' && (snooze.until == null || valid(snooze.until))));
-    if (!valid(merged.lastSeenAt)) merged.lastSeenAt = null;
-    if (!valid(merged.digestAt)) merged.digestAt = null;
-    merged.missedWhileQuiet = Array.isArray(merged.missedWhileQuiet) ? merged.missedWhileQuiet.filter((id) => typeof id === 'string') : [];
-    merged.openPulls = Object.fromEntries(Object.entries(object(merged.openPulls))
-      .map(([repo, list]) => [repo, Array.isArray(list) ? list.filter((p) => p && Number.isInteger(p.number) && valid(p.updatedAt)) : []])
-      .filter(([, list]) => list.length));
-    merged.myReviews = Object.fromEntries(Object.entries(object(merged.myReviews))
-      .filter(([, r]) => r && typeof r.repo === 'string' && Number.isInteger(r.number) && valid(r.at)));
-    merged.reviewsKnown = Object.fromEntries(Object.entries(object(merged.reviewsKnown)).filter(([, value]) => valid(value)));
-    return merged;
-  }
   const fresh = createState();
-  if (state && typeof state.me === 'string') fresh.me = state.me;
-  return fresh;
+  if (!state || state.version !== CURRENT_VERSION || !Array.isArray(state.history)) {
+    if (state && typeof state.me === 'string') fresh.me = state.me;
+    return fresh;
+  }
+  // 0.7.0까지 있던 활동 차트의 날짜별 합계는 더 쓰지 않는다.
+  const { daily, dailyStartedAt, backfill, ...saved } = state;
+  const merged = { ...fresh, ...saved };
+  const timeOrNull = (value) => (isTime(value) ? value : null);
+  return {
+    ...merged,
+    lastChecked: timeOrNull(merged.lastChecked),
+    lastSeenAt: timeOrNull(merged.lastSeenAt),
+    digestAt: timeOrNull(merged.digestAt),
+    history: merged.history.filter((event) => event && isTime(event.time)),
+    missedWhileQuiet: Array.isArray(merged.missedWhileQuiet) ? merged.missedWhileQuiet.filter((id) => typeof id === 'string') : [],
+    retrySince: validEntries(merged.retrySince, isTime),
+    lastRead: validEntries(merged.lastRead, isTime),
+    signals: validEntries(merged.signals, isObject),
+    threads: validEntries(merged.threads, isObject),
+    reviewRequests: validPulls(merged.reviewRequests),
+    openPulls: validPulls(merged.openPulls),
+    snoozed: validEntries(merged.snoozed, (snooze) => isObject(snooze) && (snooze.until == null || isTime(snooze.until))),
+    myReviews: validEntries(merged.myReviews, (review) => isObject(review) && typeof review.repo === 'string'
+      && Number.isInteger(review.number) && isTime(review.at)),
+    reviewsKnown: validEntries(merged.reviewsKnown, isTime),
+  };
 }
 
 function clone(state) {
@@ -169,7 +193,7 @@ function globalKey(id) {
 }
 
 /**
- * 내가 한 활동인지(WatchState.isOwn과 같은 규칙). PR 닫힘은 목록 API가 닫은 사람을 알려 주지 않는데,
+ * 내가 한 활동인지. PR 닫힘은 목록 API가 닫은 사람을 알려 주지 않는데,
  * 내 PR이 닫힌 것은 대개 내가 닫은 것이라 내 활동으로 본다(머지는 다른 사람이 하는 일이 많아 그렇게 보지 않는다).
  */
 function isOwn(event, me) {
@@ -201,12 +225,6 @@ function trim(state, limit) {
 function markRead(state, id) {
   for (const event of state.history) {
     if (id == null || event.id === id) event.isUnread = false;
-  }
-}
-
-function markRepoRead(state, repo) {
-  for (const event of state.history) {
-    if (event.repo === repo) event.isUnread = false;
   }
 }
 
@@ -283,12 +301,8 @@ function update(state, event) {
   if (index >= 0) state.history[index] = event;
 }
 
-function unreadCount(state) {
-  return state.history.filter((e) => e.isUnread).length;
-}
-
 /**
- * 이번 확인에서 읽을 저장소를 고른다(RepoSelector.plan과 같은 규칙).
+ * 이번 확인에서 읽을 저장소를 고른다.
  * - 바로 읽음: 새 신호(push, 알림함 소식)가 온 저장소, 지난번에 실패한 저장소, 처음 보는 활동 저장소.
  * - 조금 뒤 읽음: 최근 push가 있었지만(activeWindow) 신호가 없는 저장소는 quietRecheck마다 한 번.
  * - 알림함을 읽을 수 없으면(notifications가 null) 조용한 저장소도 매번 읽고, API 한도가 넉넉하지 않으면 미룬다.
@@ -420,7 +434,6 @@ function applyGitHubReads(state, newIds = []) {
   return changed;
 }
 
-
 /**
  * GitBell에서 읽은 뒤 GitHub에서도 읽음으로 바꿀 스레드. 이 PR·이슈의 GitBell 활동을 모두 읽었고,
  * GitHub에서는 아직 안 읽음이며, GitHub 쪽에 GitBell이 보이지 않은 더 새 소식이 없을 때만 고른다.
@@ -462,7 +475,6 @@ function markThreadReadOnGitHub(state, key, now, isShown = () => true) {
 }
 
 module.exports = {
-  CURRENT_VERSION,
   threadKey,
   notificationKey,
   rememberThreads,
@@ -477,14 +489,11 @@ module.exports = {
   migrated,
   clone,
   apply,
-  isOwn,
   markRead,
-  markRepoRead,
   markUnread,
   markReadIds,
   markUnreadIds,
   markThreadRead,
   adoptingReadMarks,
   update,
-  unreadCount,
 };

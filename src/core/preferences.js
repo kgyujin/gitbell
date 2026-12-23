@@ -152,8 +152,6 @@ function isNewerVersion(candidate, current) {
 
 module.exports = {
   ALL_GROUPS,
-  LEVELS,
-  levelFor,
   quietReason,
   bypassesQuiet,
   digestDue,

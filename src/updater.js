@@ -234,4 +234,4 @@ function createUpdater({ dir, fetch, isPackaged, quit, beforeRestart = async () 
   };
 }
 
-module.exports = { createUpdater, assetName, updateTarget, download, releaseAsset, replaceBundle, replaceAppImage, RELAUNCH };
+module.exports = { createUpdater, assetName, updateTarget, download, replaceBundle, RELAUNCH };

@@ -415,4 +415,4 @@ function isTemporary(error) {
   return error.kind === 'http' && error.status >= 500;
 }
 
-module.exports = { refresh, snapshot, slimPulls, reviewsFor, restReview, resolvePush, sinceTime };
+module.exports = { refresh, snapshot, reviewsFor, resolvePush, sinceTime };

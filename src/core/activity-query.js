@@ -168,8 +168,6 @@ function repositorySummaries(events) {
 
 module.exports = {
   SortMode,
-  TYPES,
-  STATES,
   createQuery,
   isFiltering,
   isOnMyPullRequest,

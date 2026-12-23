@@ -2,14 +2,13 @@
 // AI나 추가 API 호출 없이, 확인할 때 이미 읽는 PR 목록(최근 바뀐 30개)과 바뀐 PR의 리뷰만 쓴다.
 'use strict';
 
-const { time } = require('./models');
+const { sameLogin, time } = require('./models');
 const { isBot } = require('./event-builder');
 
 /** 내가 리뷰한 PR을 기억하는 기간과 수. */
 const KEEP_MS = 30 * 24 * 3600 * 1000;
 const MAX_REVIEWED = 50;
 
-const sameLogin = (a, b) => typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
 const authorOf = (pull) => (pull.user && pull.user.login) || '';
 const pullURL = (repo, pull) => pull.html_url || `https://github.com/${repo}/pull/${pull.number}`;
 const closedAs = (pull) => (pull.merged_at ? 'merged' : pull.state === 'closed' || pull.closed_at ? 'closed' : null);
@@ -93,4 +92,4 @@ function urlFor(state, repo, number) {
   return pull ? pull.url : null;
 }
 
-module.exports = { update, lists, urlFor, summarize, KEEP_MS, MAX_REVIEWED };
+module.exports = { update, lists, urlFor, summarize };

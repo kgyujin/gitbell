@@ -48,4 +48,4 @@ function createMemoryStore() {
   return { loadState: () => null, saveState() {}, loadSettings: () => null, saveSettings() {} };
 }
 
-module.exports = { createFileStore, createMemoryStore, readJSON, writeJSON };
+module.exports = { createFileStore, createMemoryStore };
