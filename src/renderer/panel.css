@@ -470,11 +470,16 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .update .with-icon { font-weight: 500; }
-.update:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+/* 문구가 길거나 글꼴이 넓으면 단추를 밀어내지 않고 문구가 두 줄로 감긴다. 진행 막대는 늘 다음 줄 전체를 쓴다. */
+.update { flex-wrap: wrap; }
+.update-text { flex: 1; min-width: 0; }
+.update .spacer { display: none; }
+.update-progress { flex-basis: 100%; width: 100%; height: 4px; appearance: none; border: 0; border-radius: 2px; overflow: hidden; background: var(--border); }
+.update-progress::-webkit-progress-bar { background: var(--border); }
+.update-progress::-webkit-progress-value { background: var(--accent); }
 /* 어두운 바탕에서는 옅은 강조색이 되돌리기 띠(회색)와 구분되지 않아 조금 진하게 한다. '여기까지 봤어요' 선도 같다. */
 @media (prefers-color-scheme: dark) {
   .update { background: color-mix(in srgb, var(--accent) 16%, transparent); }
-  .update:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
   .seen-divider::before, .seen-divider::after { background: color-mix(in srgb, var(--accent-text) 45%, transparent); }
 }
 
@@ -506,6 +511,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 }
 .pill:hover { background: var(--hover); }
 .pill .icon { width: 12px; height: 12px; }
+.pill.primary { background: var(--accent); border-color: transparent; color: #fff; font-weight: 600; }
+.pill.primary:hover { filter: brightness(1.08); }
 
 /* 처음 연결 안내 */
 
@@ -529,6 +536,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
   color: var(--accent-text);
   background: color-mix(in srgb, var(--accent) 15%, transparent);
 }
+/* GitHub CLI가 있는 컴퓨터에서만 보이는 다른 연결 방법. */
+.cli-login { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--border); }
+.cli-login code { height: var(--control-md); padding: 0 8px; }
 /* 명령어·검색 문법은 키(kbd)와 같은 모양으로. 연결 안내의 명령어 칸은 옆 단추와 같은 높이. */
 code {
   font: 11px/1.4 ui-monospace, "Cascadia Mono", Menlo, monospace;

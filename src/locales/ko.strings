@@ -41,7 +41,6 @@
 "Hide %@" = "%@ 숨기기";
 "Hide this repository" = "이 저장소 숨기기";
 "GitBell %@ is available" = "GitBell %@ 새 버전이 나왔습니다";
-"%@ available" = "%@ 나옴";
 
 /* 설정: 알림 */
 "Notifications" = "알림";
@@ -137,16 +136,22 @@
 "Remove saved token" = "저장한 토큰 지우기";
 "Save" = "저장";
 "Couldn't save the token. Try again." = "토큰을 저장하지 못했습니다. 다시 시도하세요.";
-"There is no keyring to encrypt the token. Install or unlock GNOME Keyring or KWallet, or sign in with gh auth login." = "토큰을 암호화할 키링이 없습니다. GNOME Keyring이나 KWallet을 설치하거나 잠금을 푼 뒤 다시 하거나, gh auth login으로 로그인하세요.";
+"There is no keyring to encrypt the token. Install or unlock GNOME Keyring or KWallet, or sign in with GitHub CLI (cli.github.com)." = "토큰을 암호화할 키링이 없습니다. GNOME Keyring이나 KWallet을 설치하거나 잠금을 푼 뒤 다시 하거나, GitHub CLI(cli.github.com)로 로그인하세요.";
 "Create a token on GitHub (repo, notifications, read:org)" = "GitHub에서 토큰 만들기 (repo, notifications, read:org)";
 
 /* 처음 연결 */
 "Connect your GitHub account" = "GitHub 계정 연결";
 "GitBell reads your repositories and notifications to show pull requests, reviews, merges and commits." = "내 저장소와 알림을 읽어 PR, 리뷰, 머지, 커밋을 보여 줍니다.";
-"Already use GitHub CLI?" = "GitHub CLI를 쓰고 있다면";
+"Create a token on GitHub" = "GitHub에서 토큰 만들기";
+"A token is a key that lets GitBell read your GitHub activity. The permissions are already selected, so scroll to the bottom and press the green Generate token button." = "토큰은 GitBell이 내 GitHub 활동을 읽게 해 주는 열쇠입니다. 필요한 권한은 골라 두었으니, 열린 페이지 맨 아래의 초록색 Generate token 단추만 누르세요.";
+"Copy the token and paste it here" = "만든 토큰을 복사해 여기에 붙여넣기";
+"Connect" = "연결";
+"Or sign in with GitHub CLI" = "또는 GitHub CLI로 로그인";
+"GitHub CLI is installed on this computer. Run this in a terminal, then check again." = "이 컴퓨터에 GitHub CLI가 있습니다. 터미널에서 아래 명령을 실행한 뒤 '다시 확인'을 누르세요.";
+"Copy" = "복사";
+"This GitHub token is invalid or expired. Copy it again, or create a new one below." = "이 GitHub 토큰은 잘못됐거나 만료됐습니다. 다시 복사해 붙여넣거나, 아래에서 새로 만드세요.";
 "Run this in Terminal, then check again." = "터미널에서 아래 명령을 실행한 뒤 '다시 확인'을 누르세요.";
 "Check again" = "다시 확인";
-"Or paste a personal access token" = "또는 개인 액세스 토큰 붙여넣기";
 "Your token is stored only in the macOS Keychain on this Mac." = "토큰은 이 Mac의 키체인에만 저장됩니다.";
 
 /* 영어 단수형(개수가 1일 때). 한국어는 복수형과 같은 번역을 쓴다. */
@@ -184,7 +189,6 @@
 "Open system settings" = "시스템 설정 열기";
 
 /* 연결 */
-"Run this in a terminal, then check again." = "터미널에서 아래 명령을 실행한 뒤 '다시 확인'을 누르세요.";
 "Your token is encrypted by your operating system and stored only on this computer." = "토큰은 운영체제가 암호화해 이 컴퓨터에만 저장합니다.";
 "Windows hides new tray icons. To always see the bell and its unread count, open ^ next to the clock and drag GitBell onto the taskbar." = "Windows는 새 트레이 아이콘을 숨깁니다. 종 아이콘과 안 읽은 수를 늘 보려면 시계 옆 ^를 열고 GitBell을 작업 표시줄로 끌어다 놓으세요.";
 
@@ -201,7 +205,14 @@
 
 /* 새 버전 */
 "Download" = "내려받기";
-"Click to open the download page." = "누르면 내려받기 페이지를 엽니다.";
+"Update" = "업데이트";
+"Update to %@" = "%@로 업데이트";
+"Downloading GitBell %@… %lld%" = "GitBell %@ 받는 중… %lld%";
+"Installing…" = "설치하는 중…";
+"Installing. GitBell will reopen in a moment…" = "설치하는 중입니다. 잠시 뒤 GitBell이 다시 열립니다…";
+"Couldn't update GitBell." = "GitBell을 업데이트하지 못했습니다.";
+"Try again" = "다시 시도";
+"Click to update now or later." = "누르면 지금 업데이트할지 나중에 할지 고를 수 있습니다.";
 
 /* 네트워크 오류(Node fetch는 영어로만 알려 줘서 흔한 경우를 번역한다) */
 "The request timed out." = "요청 시간이 지났습니다.";

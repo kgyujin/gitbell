@@ -26,6 +26,10 @@ const MAX_MISSED = 150;
 const UNDO_MS = 8000;
 /** 새 버전 확인 간격(분). 확인 주기(1·2·5·10·15분)로 나누어떨어져야 정확히 1시간마다 확인한다. */
 const UPDATE_CHECK_MINUTES = 60;
+/** 새 버전 띠에서 '나중에'를 누르면 다시 보이기까지의 시간. */
+const UPDATE_POSTPONE_MS = 24 * 60 * 60 * 1000;
+/** GitHub CLI로 로그인하는 명령(연결 안내에서 복사한다). */
+const CLI_LOGIN_COMMAND = 'gh auth login';
 /** 찾은 토큰을 다시 찾지 않고 쓰는 시간(currentToken). */
 const TOKEN_REUSE_MS = 30 * 60 * 1000;
 /** 확인 시각만 바뀐 상태도 이만큼 지나면 저장한다. */
@@ -47,6 +51,8 @@ function defaultSettings() {
     query: { category: null, repo: null, unreadOnly: false, mineOnly: false, sort: Query.SortMode.newest },
     /** 시스템 알림으로 이미 알린 새 버전. 같은 버전은 한 번만 알린다. */
     notifiedUpdate: null,
+    /** '나중에'로 미룬 새 버전 {version, until}. 더 새 버전이 나오면 바로 다시 보인다. */
+    postponedUpdate: null,
     /** 목록 밀도: 'comfortable'(넉넉하게) | 'compact'(촘촘하게). */
     density: 'comfortable',
     /** 트레이 숫자가 세는 것: 'all'(모든 안 읽음) | 'needsMe'(나를 기다리는 일). */
@@ -57,6 +63,12 @@ function defaultSettings() {
     /** 저장한 보기 [{id, name, query: {category, repo, unreadOnly, mineOnly}, search}]. */
     savedViews: [],
   };
+}
+
+/** '나중에'로 미룬 새 버전. 모양이 다르면 버린다. */
+function normalizePostponed(value) {
+  return value && typeof value.version === 'string' && Number.isFinite(Date.parse(value.until))
+    ? { version: value.version, until: value.until } : null;
 }
 
 /** 보기에 저장하는 필터(정렬은 보기와 상관없이 사용자가 고른 대로 둔다). */
@@ -104,6 +116,7 @@ function normalizeSettings(saved) {
       sort: oneOf(query.sort, Object.values(Query.SortMode), Query.SortMode.newest),
     },
     notifiedUpdate: typeof value.notifiedUpdate === 'string' ? value.notifiedUpdate : null,
+    postponedUpdate: normalizePostponed(value.postponedUpdate),
     density: oneOf(value.density, ['comfortable', 'compact'], defaults.density),
     badgeCount: oneOf(value.badgeCount, ['all', 'needsMe'], defaults.badgeCount),
     globalShortcut: normalizeShortcut(value.globalShortcut),
@@ -116,7 +129,7 @@ class AppModel {
   /**
    * @param {object} deps
    * @param {{loadState(): any, saveState(s): void, loadSettings(): any, saveSettings(s): void}} deps.store
-   * @param {{resolve(): Promise<{value: string, source: 'saved'|'githubCLI'}|null>, save(t: string): boolean, remove(): void}} deps.tokens
+   * @param {{resolve(): Promise<{value: string, source: 'saved'|'githubCLI'}|null>, save(t: string): boolean, remove(): void, hasCLI?(): Promise<boolean>}} deps.tokens
    * @param {(token: string) => {get(path: string): Promise<any>}} deps.createAPI
    * @param {{post(events: object[], playsSound: boolean): void, postTest(playsSound: boolean): void,
    *   postUpdate(version: string, playsSound: boolean): void,
@@ -127,6 +140,8 @@ class AppModel {
    * @param {ReturnType<import('./l10n').createL10n>} deps.l10n
    * @param {string} deps.version
    * @param {() => Promise<string|null>} [deps.fetchLatestVersion]
+   * @param {{canInstall(): boolean, install(version: string, onProgress: (percent: number) => void): Promise<void>}} [deps.updater]
+   *   앱 안에서 업데이트한다. 없거나 바꿀 수 없는 설치본이면 내려받기 페이지를 연다.
    * @param {() => string} [deps.now]  ISO 시각
    * @param {() => boolean} [deps.isOnline]  인터넷에 연결돼 있는지. false면 확인을 건너뛴다.
    */
@@ -143,7 +158,13 @@ class AppModel {
     this.isRefreshing = false;
     this.problem = null;
     this.tokenSource = null;
+    /** GitHub CLI가 설치돼 있는지. 토큰을 찾지 못했을 때만 본다(연결 안내용). */
+    this.hasCLI = false;
     this.availableUpdate = null;
+    /** 앱 안 업데이트 진행: 'idle' | 'downloading' | 'installing' | 'failed'. */
+    this.updateProgress = { phase: 'idle', percent: 0 };
+    /** 지금 받고 있는 버전. 받는 동안 더 새 버전이 나와도 띠에는 받고 있는 버전을 보인다. */
+    this.updatingVersion = null;
     this.showingSettings = false;
     this.showingReviews = false;
     this.showingSearch = false;
@@ -270,6 +291,9 @@ class AppModel {
     try {
       const token = await this.currentToken();
       if (!token) {
+        const hasCLI = typeof this.deps.tokens.hasCLI === 'function' && await this.deps.tokens.hasCLI();
+        if (account !== this.accountGeneration) return;
+        this.hasCLI = hasCLI;
         this.tokenSource = null;
         this.problem = { type: 'noToken' };
         return;
@@ -867,6 +891,62 @@ class AppModel {
     this.saveSettings();
   }
 
+  /** 받는 중이거나 설치하는 중인지. */
+  get isUpdating() {
+    return ['downloading', 'installing'].includes(this.updateProgress.phase);
+  }
+
+  /** 새 버전을 받아 설치하고 다시 켠다. 스스로 바꿀 수 없는 설치본이면 내려받기 페이지를 연다. */
+  async installUpdate() {
+    const version = this.availableUpdate;
+    if (!version || this.isUpdating) return;
+    if (!this.canInstallUpdate()) return this.openUpdate();
+    const progress = (phase, percent = 0) => {
+      this.updateProgress = { phase, percent };
+      this.emit();
+    };
+    this.updatingVersion = version;
+    progress('downloading');
+    try {
+      await this.deps.updater.install(version, (percent) => progress(percent < 100 ? 'downloading' : 'installing', percent));
+    } catch (error) {
+      console.error('GitBell: update failed', error);
+      progress('failed');
+    }
+  }
+
+  canInstallUpdate() {
+    return Boolean(this.deps.updater && this.deps.updater.canInstall());
+  }
+
+  /** 새 버전 띠를 하루 동안 숨긴다. 설정 화면에서는 계속 업데이트할 수 있다. */
+  postponeUpdate() {
+    if (!this.availableUpdate || this.isUpdating) return;
+    this.updateProgress = { phase: 'idle', percent: 0 };
+    this.settings.postponedUpdate = { version: this.availableUpdate,
+      until: new Date(Date.parse(this.deps.now()) + UPDATE_POSTPONE_MS).toISOString() };
+    this.saveSettings();
+    this.emit();
+  }
+
+  /** 미뤄 둔 새 버전 띠를 다시 보인다(새 버전 알림을 눌렀을 때). */
+  resumeUpdate() {
+    if (!this.settings.postponedUpdate) return;
+    this.settings.postponedUpdate = null;
+    this.saveSettings();
+    this.emit();
+  }
+
+  /** 새 버전 띠와 설정 화면에 그릴 값. 새 버전이 없으면 null. 미뤄 두었으면 isPostponed로 띠만 숨긴다. */
+  updateView() {
+    const version = this.isUpdating ? this.updatingVersion : this.availableUpdate;
+    if (!version) return null;
+    const postponed = this.settings.postponedUpdate;
+    const isPostponed = !this.isUpdating && postponed != null && postponed.version === version
+      && Date.parse(this.deps.now()) < Date.parse(postponed.until);
+    return { version, ...this.updateProgress, isPostponed, canInstall: this.canInstallUpdate() };
+  }
+
   /** 새 버전 내려받기 페이지를 연다. */
   openUpdate() {
     this.deps.system.openURL(URLS.releases);
@@ -880,6 +960,15 @@ class AppModel {
     this.tokenSaveFailed = !this.deps.tokens.save(trimmed);
     if (this.tokenSaveFailed) return this.emit();
     return this.tokenChanged();
+  }
+
+  /** 토큰을 새로 넣어야 하는지(연결한 적 없음, 만료됨). */
+  get needsToken() {
+    return this.tokenSource == null || (this.problem != null && this.problem.type === 'unauthorized');
+  }
+
+  copyCLICommand() {
+    this.deps.system.copyText(CLI_LOGIN_COMMAND);
   }
 
   removeSavedToken() {
@@ -965,10 +1054,19 @@ class AppModel {
     };
   }
 
+  /** 연결 안내를 보일지: 토큰이 없거나, 처음 넣은 토큰이 거절됐을 때. */
+  get showsOnboarding() {
+    if (!this.problem) return false;
+    return this.problem.type === 'noToken' || (this.problem.type === 'unauthorized' && this.state.history.length === 0);
+  }
+
   problemMessage() {
     const { t, format } = this.l10n;
     switch (this.problem && this.problem.type) {
-      case 'unauthorized': return t('Your GitHub token is invalid or expired. Update it in Settings.');
+      // 연결 안내 화면에는 바로 아래에 입력칸이 있어 설정으로 보내지 않는다.
+      case 'unauthorized': return t(this.showsOnboarding
+        ? 'This GitHub token is invalid or expired. Copy it again, or create a new one below.'
+        : 'Your GitHub token is invalid or expired. Update it in Settings.');
       case 'network': return `${t("Couldn't reach GitHub.")} ${this.problem.detail}`;
       case 'partial': return `${format("Couldn't read %lld repositories:", this.problem.repos.length)} ${this.problem.repos.map(repoName).join(', ')}`;
       case 'rateLimited': return this.problem.resetAt
@@ -1049,8 +1147,8 @@ class AppModel {
       isRefreshing: this.isRefreshing,
       isFirstLoad: this.state.lastChecked == null,
       problemMessage: this.problemMessage(),
-      showsOnboarding: (this.problem && this.problem.type === 'noToken')
-        || (this.problem && this.problem.type === 'unauthorized' && this.state.history.length === 0) || false,
+      showsOnboarding: this.showsOnboarding,
+      hasCLI: this.hasCLI,
       showingSettings: this.showingSettings,
       showingReviews: this.showingReviews,
       /** '내 리뷰' 두 목록. 볼 때만 만든다(숨긴 저장소·봇 설정을 따른다). */
@@ -1099,13 +1197,13 @@ class AppModel {
       checkedText: this.state.lastChecked
         ? l10n.format('Checked %@ · %lld repositories', l10n.clock(this.state.lastChecked), this.state.checkedRepos.length)
         : l10n.t('Checking…'),
-      availableUpdate: this.availableUpdate,
+      update: this.updateView(),
       account: {
         isConnected, text: accountText, hint: accountHint,
-        canRemove: this.tokenSource === 'saved', needsToken: this.tokenSource == null || isExpired,
+        canRemove: this.tokenSource === 'saved', needsToken: this.needsToken,
       },
       /** 문제 안내 옆에 '설정 열기'를 붙일지(토큰 문제는 설정에서 고친다). */
-      problemOpensSettings: isExpired,
+      problemOpensSettings: isExpired && !this.showsOnboarding,
       tokenSaveFailed: this.tokenSaveFailed,
       /** 저장 실패 까닭: 암호화할 수 없음(Linux 키링 없음)이면 다시 해도 소용없어 다른 안내를 보인다. */
       tokenCannotEncrypt: this.tokenSaveFailed && typeof this.deps.tokens.canEncrypt === 'function' && !this.deps.tokens.canEncrypt(),

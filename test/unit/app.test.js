@@ -10,7 +10,7 @@ const path = require('node:path');
 
 const { AppModel, normalizeSettings, URLS } = require('../../src/app-model');
 const { createL10n, parseStrings, loadKoreanStrings, prefersKorean } = require('../../src/l10n');
-const { createTokenStore, ghCandidates } = require('../../src/token-store');
+const { createTokenStore, ghCandidates, hasGitHubCLI } = require('../../src/token-store');
 const { createFileStore } = require('../../src/file-store');
 const { panelPosition } = require('../../src/window-position');
 const { demoState } = require('../../src/demo-data');
@@ -139,7 +139,9 @@ test('AppModel: 알림 설정과 숨긴 저장소를 지킨다', async () => {
 test('AppModel: 오류를 문제 문구로 바꾼다', async () => {
   const unauthorized = harness({ routes: { user: new GitHubError('unauthorized') } });
   await unauthorized.model.refresh();
-  assert.equal(unauthorized.model.viewModel().problemMessage, 'Your GitHub token is invalid or expired. Update it in Settings.');
+  assert.equal(unauthorized.model.viewModel().problemMessage, 'This GitHub token is invalid or expired. Copy it again, or create a new one below.',
+    '연결 안내에는 바로 아래에 입력칸이 있어 설정으로 보내지 않는다');
+  assert.equal(unauthorized.model.viewModel().problemOpensSettings, false);
   assert.equal(unauthorized.model.viewModel().showsOnboarding, true, '기록이 없으면 연결 안내');
 
   const http = harness({ routes: { user: new GitHubError('http', 'API rate limit exceeded', 403) } });
@@ -244,7 +246,7 @@ test('AppModel: 새 버전은 시스템 알림으로 한 번만 알린다', asyn
   const current = harness({ latestVersion: '0.4.0' });
   await current.model.checkForUpdate();
   assert.equal(current.notified.length, 0);
-  assert.equal(current.model.viewModel().availableUpdate, null);
+  assert.equal(current.model.viewModel().update, null);
 });
 
 test('AppModel: 알림을 꺼 두면 새 버전은 띠로만 알린다', async () => {
@@ -253,7 +255,7 @@ test('AppModel: 알림을 꺼 두면 새 버전은 띠로만 알린다', async (
   });
   await model.checkForUpdate();
   assert.equal(notified.length, 0);
-  assert.equal(model.viewModel().availableUpdate, '0.5.0');
+  assert.equal(model.viewModel().update.version, '0.5.0');
   assert.equal(saved.settings.notifiedUpdate ?? null, null, '알리지 않았으니 알린 것으로 기록하지 않는다');
   // 알림을 다시 켜면 다음 확인 때 그 버전을 알린다.
   model.setNotificationPrefs({ level: 'all' });
@@ -262,10 +264,81 @@ test('AppModel: 알림을 꺼 두면 새 버전은 띠로만 알린다', async (
   assert.equal(normalizeSettings({ notifiedUpdate: 3 }).notifiedUpdate, null, '망가진 값은 버린다');
 });
 
+test('AppModel: 새 버전을 나중으로 미루면 하루 동안 띠를 숨긴다', async () => {
+  let latest = '0.5.0';
+  const { model, saved } = harness({ latestVersion: () => latest });
+  await model.checkForUpdate();
+  assert.equal(model.viewModel().update.isPostponed, false);
+  model.postponeUpdate();
+  assert.equal(model.viewModel().update.isPostponed, true);
+  assert.deepEqual(saved.settings.postponedUpdate, { version: '0.5.0', until: '2026-11-10T06:00:00.000Z' });
+
+  // 앱을 다시 켜도 미룬 것을 기억한다. 하루가 지나면 다시 보인다.
+  const again = harness({ latestVersion: '0.5.0', savedSettings: saved.settings });
+  await again.model.checkForUpdate();
+  assert.equal(again.model.viewModel().update.isPostponed, true);
+  again.model.deps.now = () => '2026-11-10T06:00:01Z';
+  assert.equal(again.model.viewModel().update.isPostponed, false);
+
+  // 알림을 누르면 바로, 더 새 버전이 나와도 바로 다시 보인다.
+  latest = '0.6.0';
+  await model.checkForUpdate();
+  assert.equal(model.viewModel().update.isPostponed, false);
+  model.postponeUpdate();
+  model.resumeUpdate();
+  assert.equal(model.viewModel().update.isPostponed, false);
+  assert.equal(normalizeSettings({ postponedUpdate: { version: '0.5.0', until: 'x' } }).postponedUpdate, null, '망가진 값은 버린다');
+});
+
+test('AppModel: 앱 안에서 업데이트하고, 실패하면 다시 시도할 수 있다', async () => {
+  const { model, opened } = harness();
+  await model.checkForUpdate();
+  // 스스로 바꿀 수 없는 설치본은 내려받기 페이지를 연다.
+  assert.equal(model.viewModel().update.canInstall, false);
+  await model.installUpdate();
+  assert.deepEqual(opened, [URLS.releases]);
+
+  const installs = [];
+  model.deps.updater = { canInstall: () => true, install: (version, onProgress) => new Promise((resolve, reject) => {
+    installs.push({ version, onProgress, resolve, reject });
+  }) };
+  model.postponeUpdate();
+  const first = model.installUpdate();
+  await model.installUpdate();
+  assert.equal(installs.length, 1, '받는 중에 또 눌러도 한 번만 받는다');
+  installs[0].onProgress(42);
+  assert.deepEqual(model.viewModel().update, { version: '0.5.0', phase: 'downloading', percent: 42, isPostponed: false, canInstall: true });
+  model.postponeUpdate();
+  assert.equal(model.viewModel().update.phase, 'downloading', '받는 중에는 미루지 않는다');
+  installs[0].onProgress(100);
+  assert.equal(model.viewModel().update.phase, 'installing');
+  installs[0].reject(new Error('offline'));
+  await first;
+  assert.equal(model.viewModel().update.phase, 'failed');
+
+  const second = model.installUpdate();
+  assert.equal(model.viewModel().update.phase, 'downloading', '다시 시도한다');
+  installs[1].resolve();
+  await second;
+  assert.equal(opened.length, 1);
+});
+
+test('AppModel: GitHub CLI가 있을 때만 터미널 명령을 안내한다', async () => {
+  const { model, copied } = harness({ token: null });
+  await model.refresh();
+  assert.equal(model.viewModel().hasCLI, false);
+  model.deps.tokens.hasCLI = async () => true;
+  await model.refresh();
+  assert.equal(model.viewModel().hasCLI, true);
+  assert.equal(model.needsToken, true);
+  model.copyCLICommand();
+  assert.deepEqual(copied, ['gh auth login']);
+});
+
 test('AppModel: 새 버전 알림과 토큰 바꾸기', async () => {
   const { model } = harness({ token: null, routes: { 'user/repos': [], user: { login: 'someone-else' } } });
   await model.checkForUpdate();
-  assert.equal(model.viewModel().availableUpdate, '0.5.0');
+  assert.equal(model.viewModel().update.version, '0.5.0');
   model.state.history = demoState().history;
   model.state.me = 'me';
   await model.saveToken('  new-token  ');
@@ -355,6 +428,11 @@ test('토큰: Windows에서는 gh를 PATH와 기본 설치 위치에서 찾는�
   assert.equal(candidates[0], 'gh');
   assert.ok(candidates.some((c) => c.endsWith(path.join('GitHub CLI', 'gh.exe'))));
   assert.deepEqual(ghCandidates({}, 'linux'), ['gh']);
+});
+
+test('토큰: gh가 설치돼 있는지 본다', async () => {
+  assert.equal(await hasGitHubCLI([process.execPath]), true, '실행되는 프로그램이 있다');
+  assert.equal(await hasGitHubCLI([path.join(os.tmpdir(), 'no-such-gh')]), false);
 });
 
 test('파일 저장: 상태와 설정을 JSON으로 남기고, 망가진 파일은 없는 것으로 본다', () => {

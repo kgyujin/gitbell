@@ -22,6 +22,7 @@ const { panelPosition, MARGIN } = require('./window-position');
 const { demoState } = require('./demo-data');
 const { repoName } = require('./core/models');
 const { linuxAutostart } = require('./autostart');
+const { createUpdater } = require('./updater');
 
 const BUNDLE_ID = 'io.github.kgyujin.gitbell';
 const PANEL_WIDTH = 420;
@@ -91,10 +92,10 @@ if (!app.requestSingleInstanceLock()) {
     // 기다리던 읽음 표시를 GitHub에 보내고(최대 3초) 끝낸다.
     if (readsFlushed || !model) return;
     readsFlushed = true;
-    const sync = model.flushReads();
+    const sync = flushReadsBeforeExit();
     if (!sync) return;
     event.preventDefault();
-    Promise.race([sync.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 3000))]).then(() => app.quit());
+    sync.then(() => app.quit());
   });
   // 메뉴 막대 앱이라 Dock에 아이콘을 두지 않는다(설치한 앱은 Info.plist의 LSUIElement로도 숨긴다).
   if (isMac && app.dock) app.dock.hide();
@@ -115,6 +116,8 @@ let lastTrayToolTip = '';
 let panelAnchor = null;
 /** 연결 안내를 이번 실행에서 한 번 띄웠는지. */
 let shownOnboarding = false;
+/** 토큰을 만들러 GitHub 페이지를 연 뒤 붙여넣기를 기다리는 중인지(blur에서 패널을 숨기지 않는다). */
+let waitingForToken = false;
 /** 확인 사이에 이어 쓰는 GitHub 응답(조건부 요청용). 토큰이 바뀌면 스스로 비운다. */
 const responseCache = createResponseCache();
 /** 패널이 숨어 있는 동안 화면 자료가 바뀌었는지. 열 때 한 번만 보낸다(sendView). */
@@ -127,10 +130,18 @@ const notificationsById = new Map();
 /** 여러 항목을 묶은 요약 알림. */
 const summaryNotifications = new Set();
 
+/** 기다리던 읽음 표시를 GitHub에 보낸다(최대 3초). 보낼 것이 없으면 null. */
+function flushReadsBeforeExit() {
+  const sync = model.flushReads();
+  return sync ? Promise.race([sync.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 3000))]) : null;
+}
+
 function start() {
   // 날짜·시각은 시스템 지역 형식을 따른다(언어가 화면 언어와 같을 때, 예: en-GB면 24시간제).
   l10n = createL10n({ korean: prefersKorean(app.getPreferredSystemLanguages()), systemLocale: app.getLocale() });
   const dataDir = app.getPath('userData');
+  const updater = createUpdater({ dir: path.join(dataDir, 'updates'), fetch: systemFetch, isPackaged: app.isPackaged && !isDemo,
+    beforeRestart: flushReadsBeforeExit, quit: () => app.quit() });
   model = new AppModel({
     store: isDemo ? createMemoryStore() : createFileStore(dataDir),
     tokens: createTokenStore({ file: path.join(dataDir, 'token.bin'), safeStorage }),
@@ -148,6 +159,7 @@ function start() {
     l10n,
     version: require('../package.json').version,
     fetchLatestVersion,
+    updater,
     isOnline: () => net.isOnline(),
   });
   if (isDemo) model.loadDemo(demoState());
@@ -170,8 +182,12 @@ function start() {
     lastTrayKey = '';
     updateTray();
   });
+  // 화면 배율을 바꾸거나 모니터를 바꾸면 트레이 아이콘을 새 배율로 다시 그린다.
+  if (isWindows) screen.on('display-metrics-changed', () => updateTray());
   registerIPC();
   model.start();
+  // 막 업데이트했으면 설치 파일이 아직 끝나는 중이라 잠시 뒤에 지운다. 그사이 새 업데이트를 받기 시작했으면 두고 간다.
+  setTimeout(() => { if (!model.isUpdating) updater.cleanUp(); }, 60 * 1000).unref();
   // 잠자기에서 깨면 다음 주기를 기다리지 않고 바로 확인한다(네트워크가 붙을 시간을 조금 준다).
   // 따로 확인하지 않고 주기를 새로 시작해, 깨자마자 두 번 연달아 확인하지 않게 한다.
   powerMonitor.on('resume', () => setTimeout(() => model.restartLoop(), 5000));
@@ -182,8 +198,6 @@ function start() {
 // MARK: 패널
 
 function createPanel() {
-  // 화면 배율을 바꾸거나 모니터를 바꾸면 트레이 아이콘을 새 배율로 다시 그린다.
-  if (isWindows) screen.on('display-metrics-changed', () => updateTray());
   panel = new BrowserWindow({
     width: PANEL_WIDTH,
     height: 560,
@@ -210,7 +224,10 @@ function createPanel() {
   panel.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   panel.webContents.on('will-navigate', (event) => event.preventDefault());
   panel.on('blur', () => {
-    if (!panel.webContents.isDevToolsOpened()) hidePanel();
+    if (panel.webContents.isDevToolsOpened()) return;
+    // 토큰을 만들러 브라우저로 간 동안 패널이 사라지면 어디에 붙여넣을지 다시 찾아야 해서, 연결될 때까지 열어 둔다.
+    if (waitingForToken && model.needsToken) return;
+    hidePanel();
   });
   // Alt+F4 등으로 닫아도 창을 없애지 않고 숨긴다. 끝낼 때(before-quit)만 실제로 닫는다.
   panel.on('close', (event) => {
@@ -223,6 +240,7 @@ function createPanel() {
 }
 
 function hidePanel() {
+  waitingForToken = false;
   if (!panel.isVisible()) return;
   panel.hide();
   lastHiddenAt = Date.now();
@@ -381,6 +399,9 @@ function darkTaskbar() {
   return nativeTheme.shouldUseDarkColors;
 }
 
+/** Windows 트레이 아이콘을 그릴 배율. Electron이 1배 그림만 쓰므로 화면 배율만큼 크게 그려 준다. 다른 OS는 1배·2배를 함께 넘긴다. */
+const trayScale = () => (isWindows ? screen.getPrimaryDisplay().scaleFactor : 1);
+
 /** 아이콘 그림은 패널 화면이 canvas로 그려 돌려준다('tray-image'). */
 function updateTray() {
   const state = model.trayState();
@@ -399,9 +420,6 @@ function updateTray() {
   const key = JSON.stringify(request);
   if (key === lastTrayKey || panel.webContents.isLoading()) return;
   lastTrayKey = key;
-/** Windows 트레이 아이콘을 그릴 배율. Electron이 1배 그림만 쓰므로 화면 배율만큼 크게 그려 준다. 다른 OS는 1배·2배를 함께 넘긴다. */
-const trayScale = () => (isWindows ? screen.getPrimaryDisplay().scaleFactor : 1);
-
   panel.webContents.send('draw-tray', request);
 }
 
@@ -497,13 +515,16 @@ function postSummaryNotification({ title, body }, playsSound) {
   showNotification({ title, body, playsSound, onClick: () => showPanel(), summary: true });
 }
 
-/** 새 버전 알림. 누르면 내려받기 페이지(GitHub Releases)를 연다. */
+/** 새 버전 알림. 누르면 업데이트할지 고르는 띠가 있는 패널을 연다. */
 function postUpdateNotification(version, playsSound) {
   showNotification({
     title: 'GitBell',
-    body: `${l10n.format('GitBell %@ is available', version)}\n${l10n.t('Click to open the download page.')}`,
+    body: `${l10n.format('GitBell %@ is available', version)}\n${l10n.t('Click to update now or later.')}`,
     playsSound,
-    onClick: () => model.openUpdate(),
+    onClick: () => {
+      model.resumeUpdate();
+      showPanel();
+    },
   });
 }
 
@@ -549,7 +570,10 @@ function registerIPC() {
     copyLink: (id) => model.copyLink(id),
     hideRepository: (repo) => model.hideRepository(repo),
     showRepository: (repo) => model.showRepository(repo),
-    openLink: (target) => model.openLink(target),
+    openLink: (target) => {
+      if (target === 'tokenCreation') waitingForToken = true;
+      model.openLink(target);
+    },
     setNotificationPrefs: (patch) => model.setNotificationPrefs(patch),
     setGroup: (group, enabled) => model.setGroup(group, enabled),
     setDisplay: (patch) => model.setDisplay(patch),
@@ -566,7 +590,10 @@ function registerIPC() {
     deleteView: (id) => model.deleteView(id),
     setOptions: (patch) => model.setOptions(patch),
     sendTestNotification: () => model.sendTestNotification(),
+    installUpdate: () => model.installUpdate(),
+    postponeUpdate: () => model.postponeUpdate(),
     openUpdate: () => model.openUpdate(),
+    copyCLICommand: () => model.copyCLICommand(),
     networkOnline: () => model.networkOnline(),
     saveToken: (token) => model.saveToken(token),
     removeSavedToken: () => model.removeSavedToken(),

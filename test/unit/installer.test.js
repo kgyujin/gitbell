@@ -59,6 +59,12 @@ test('설치기: 0.5.x 흔적을 지울 때 0.6 설치본(같은 폴더)은 건�
   assert.equal(fs.existsSync(paths.installDir), false);
 });
 
+test('설치기: gh가 없으면 gh 명령을 권하지 않는다', () => {
+  assert.doesNotMatch(installer.connectHint({ status: null, error: new Error('ENOENT') }), /gh auth login/);
+  assert.match(installer.connectHint({ status: 1 }), /gh auth login/);
+  assert.match(installer.connectHint({ status: 0 }), /GitHub CLI/);
+});
+
 test('설치기: 버전·도움말을 보이고, 모르는 명령은 실패한다', () => {
   const run = (...args) => spawnSync(process.execPath, [path.join(__dirname, '../../bin/gitbell.js'), ...args],
     { encoding: 'utf8', env: { ...process.env, GITBELL_LANG: 'en' } });

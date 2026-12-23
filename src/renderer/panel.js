@@ -325,11 +325,34 @@ function renderUndo() {
     <span class="spacer"></span><button type="button" class="link with-icon" ${actionAttrs('undoMarkRead')}>${icon('undo')}${esc(t('Undo'))}</button></div>`;
 }
 
+/** 새 버전 띠: 지금 업데이트할지 나중에 할지 고른다. 받는 동안에는 진행을, 실패하면 다시 시도와 직접 받기를 보인다. */
 function renderUpdate() {
-  if (!view.availableUpdate) return '';
-  return `<button type="button" class="update" ${actionAttrs('openUpdate')}>
-    ${icon('download', 'accent')}<span>${esc(format('GitBell %@ is available', view.availableUpdate))}</span>
-    <span class="spacer"></span><span class="accent with-icon">${esc(t('Download'))}${icon('external')}</span></button>`;
+  const { update } = view;
+  if (!update || update.isPostponed) return '';
+  const bar = (text, buttons = '', extra = '') => `<div class="update">${icon('download', 'accent')}<span class="update-text">${esc(text)}</span>
+    <span class="spacer"></span>${buttons}${extra}</div>`;
+  if (update.phase === 'downloading') {
+    return bar(format('Downloading GitBell %@… %lld%', update.version, update.percent), '',
+      `<progress class="update-progress" max="100" value="${update.percent}" aria-label="${esc(t('Update'))}"></progress>`);
+  }
+  if (update.phase === 'installing') return bar(t('Installing. GitBell will reopen in a moment…'));
+  if (update.phase === 'failed') {
+    return bar(t("Couldn't update GitBell."), `<button type="button" class="pill" ${actionAttrs('openUpdate')}>${esc(t('Download'))}${icon('external')}</button>
+      <button type="button" class="pill primary" ${actionAttrs('installUpdate')}>${esc(t('Try again'))}</button>`);
+  }
+  return bar(format('GitBell %@ is available', update.version), `<button type="button" class="pill" ${actionAttrs('postponeUpdate')}>${esc(t('Later'))}</button>
+    ${update.canInstall
+    ? `<button type="button" class="pill primary" ${actionAttrs('installUpdate')}>${esc(t('Update'))}</button>`
+    : `<button type="button" class="pill primary" ${actionAttrs('openUpdate')}>${esc(t('Download'))}${icon('external')}</button>`}`);
+}
+
+/** 설정 바닥 줄의 새 버전. '나중에'로 미뤄 두었어도 여기서 업데이트할 수 있다. */
+function renderSettingsUpdate() {
+  const { update } = view;
+  if (!update) return '';
+  if (update.phase === 'downloading') return `<span class="tag">${update.percent}%</span>`;
+  if (update.phase === 'installing') return `<span class="tag">${esc(t('Installing…'))}</span>`;
+  return `<button type="button" class="tag" ${actionAttrs('installUpdate')}>${esc(format('Update to %@', update.version))}</button>`;
 }
 
 function renderFooter() {
@@ -345,19 +368,26 @@ function renderOnboarding() {
       <div><h2>${esc(t('Connect your GitHub account'))}</h2>
         <p class="secondary">${esc(t('GitBell reads your repositories and notifications to show pull requests, reviews, merges and commits.'))}</p></div>
       <div class="step"><span class="step-number">1</span><div>
-        <strong>${esc(t('Already use GitHub CLI?'))}</strong>
-        <p class="secondary">${esc(t('Run this in a terminal, then check again.'))}</p>
-        <div class="row"><code>gh auth login</code><span class="spacer"></span>
-          <button type="button" class="pill" ${actionAttrs('refresh')}>${icon('refresh')}${esc(t('Check again'))}</button></div>
+        <strong>${esc(t('Create a token on GitHub'))}</strong>
+        <p class="secondary">${esc(t('A token is a key that lets GitBell read your GitHub activity. The permissions are already selected, so scroll to the bottom and press the green Generate token button.'))}</p>
+        <div class="row"><button type="button" class="button with-icon" ${actionAttrs('openLink', 'tokenCreation')}>${esc(t('Open GitHub'))}${icon('external')}</button></div>
       </div></div>
       <div class="step"><span class="step-number">2</span><div>
-        <strong>${esc(t('Or paste a personal access token'))}</strong>
+        <strong>${esc(t('Copy the token and paste it here'))}</strong>
         <div data-slot="token"></div>
       </div></div>
+      ${view.hasCLI ? `<div class="cli-login"><strong>${esc(t('Or sign in with GitHub CLI'))}</strong>
+        <p class="secondary">${esc(t('GitHub CLI is installed on this computer. Run this in a terminal, then check again.'))}</p>
+        <div class="row"><code>gh auth login</code>
+          <button type="button" class="pill" ${actionAttrs('copyCLICommand')}>${icon('copy')}${esc(t('Copy'))}</button><span class="spacer"></span>
+          <button type="button" class="pill" ${actionAttrs('refresh')}>${icon('refresh')}${esc(t('Check again'))}</button></div></div>` : ''}
       <p class="secondary small with-icon">${icon('lock')}${esc(t('Your token is encrypted by your operating system and stored only on this computer.'))}</p>
       ${platform === 'win32' ? `<p class="secondary small">${esc(t('Windows hides new tray icons. To always see the bell and its unread count, open ^ next to the clock and drag GitBell onto the taskbar.'))}</p>` : ''}
     </div>`;
 }
+
+/** GitHub이 만드는 토큰 모양(ghp_…, github_pat_…). */
+const GITHUB_TOKEN = /^(?:gh[a-z]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{60,})$/;
 
 /** 토큰 입력칸. 한 번만 만들고 안내 화면·설정 화면 중 보이는 곳에 옮겨 붙인다. */
 const tokenField = (() => {
@@ -376,6 +406,8 @@ const tokenField = (() => {
     input.value = '';
     save.disabled = true;
   };
+  // 토큰을 통째로 붙여넣으면 단추를 누르지 않아도 바로 연결한다.
+  input.addEventListener('paste', () => setTimeout(() => { if (GITHUB_TOKEN.test(input.value.trim())) submit(); }));
   input.addEventListener('input', () => { save.disabled = input.value.trim() === ''; });
   input.addEventListener('keydown', (event) => { if (event.key === 'Enter') submit(); });
   save.addEventListener('click', submit);
@@ -386,13 +418,15 @@ function placeTokenField() {
   const slot = document.querySelector('[data-slot="token"]');
   if (slot) {
     slot.replaceWith(tokenField);
-    tokenField.querySelector('#tokenSave').textContent = t('Save');
+    tokenField.querySelector('#tokenSave').textContent = t('Connect');
+    // 연결 안내에는 1단계에 같은 링크가 단추로 있다.
+    tokenField.querySelector('#tokenLink').hidden = view.showsOnboarding && !view.showingSettings;
     tokenField.querySelector('#tokenInput').setAttribute('aria-label', t('Personal access token'));
     tokenField.querySelector('#tokenLink').innerHTML = esc(t('Create a token on GitHub (repo, notifications, read:org)')) + icon('external');
     const error = tokenField.querySelector('#tokenError');
     error.hidden = !view.tokenSaveFailed;
     error.textContent = view.tokenCannotEncrypt
-      ? t('There is no keyring to encrypt the token. Install or unlock GNOME Keyring or KWallet, or sign in with gh auth login.')
+      ? t('There is no keyring to encrypt the token. Install or unlock GNOME Keyring or KWallet, or sign in with GitHub CLI (cli.github.com).')
       : t("Couldn't save the token. Try again.");
   } else {
     tokenField.remove();
@@ -430,7 +464,7 @@ function renderSettings() {
     <div class="tabs" role="tablist">${tabs.map(([id, title, symbol]) => `<button type="button" role="tab" class="tab${settingsTab === id ? ' selected' : ''}" aria-selected="${settingsTab === id}" data-ui="tab:${id}">${icon(symbol)}${esc(title)}</button>`).join('')}</div>
     <div class="settings-scroll" id="settingsScroll" role="tabpanel">${body(s)}</div>
     <footer class="footer"><span class="secondary">GitBell ${esc(view.version)}</span>
-      ${view.availableUpdate ? `<span class="tag">${esc(format('%@ available', view.availableUpdate))}</span>` : ''}
+      ${renderSettingsUpdate()}
       <button type="button" class="link with-icon" ${actionAttrs('openLink', 'project')}>${esc(t('GitHub'))}${icon('external')}</button>
       <span class="spacer"></span>
       <button type="button" class="pill" ${actionAttrs('quit')}>${icon('power')}${esc(t('Quit GitBell'))}</button></footer>`;
@@ -862,7 +896,7 @@ function fitFilterChips() {
 }
 
 /** 화면 읽기 프로그램에 마지막으로 알린 상태. 같은 내용을 다시 그릴 때마다 되풀이해 알리지 않는다. */
-let announced = { problem: null, undo: null, search: '' };
+let announced = { problem: null, undo: null, search: '', update: null };
 let searchAnnounceTimer = null;
 
 /**
@@ -875,6 +909,9 @@ function announceChanges() {
   // 같은 문구라도 새로 생긴 되돌리기(stamp가 다름)면 다시 알린다.
   const undo = view.readUndo ? view.readUndo.stamp : null;
   if (undo != null && undo !== announced.undo) messages.push(view.readUndo.text);
+  const update = view.update ? view.update.phase : null;
+  if (update === 'failed' && announced.update !== update) messages.push(t("Couldn't update GitBell."));
+  if (update === 'installing' && announced.update !== update) messages.push(t('Installing. GitBell will reopen in a moment…'));
   const search = view.query.search || '';
   if (search !== announced.search) {
     // 검색 결과 수는 글자를 다 친 뒤 한 번만 알린다.
@@ -883,7 +920,7 @@ function announceChanges() {
       searchAnnounceTimer = setTimeout(() => { $('#announcer').textContent = format('%lld items', view.visibleCount); }, 700);
     }
   }
-  announced = { problem: view.problemMessage, undo, search };
+  announced = { problem: view.problemMessage, undo, search, update };
   if (messages.length) $('#announcer').textContent = messages.join(' ');
 }
 
@@ -914,7 +951,7 @@ function render() {
     renderHeader();
     renderSearch();
     $('#body').innerHTML = view.showsOnboarding
-      ? renderProblem() + renderOnboarding()
+      ? renderProblem() + renderOnboarding() + renderUpdate()
       : renderFilters() + renderProblem() + renderQuiet() + renderSince() + renderList() + renderUndo() + renderUpdate() + renderFooter();
     wrapLabels(document.body);
     restoreListAnchor(anchor);

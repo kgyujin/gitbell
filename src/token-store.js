@@ -33,11 +33,20 @@ async function readGitHubCLI(candidates = ghCandidates()) {
   return null;
 }
 
+/** gh가 설치돼 있는지(로그인했는지와 상관없이). 없는 사람에게 터미널 명령을 권하지 않으려고 본다. */
+async function hasGitHubCLI(candidates = ghCandidates()) {
+  for (const gh of candidates) {
+    if (await run(gh, ['--version'])) return true;
+  }
+  return false;
+}
+
 /**
  * @param {{file: string, safeStorage: {isEncryptionAvailable(): boolean, encryptString(s: string): Buffer,
- *          decryptString(b: Buffer): string}, readCLI?: () => Promise<string|null>}} options
+ *          decryptString(b: Buffer): string}, readCLI?: () => Promise<string|null>,
+ *          hasCLI?: () => Promise<boolean>}} options
  */
-function createTokenStore({ file, safeStorage, readCLI = readGitHubCLI }) {
+function createTokenStore({ file, safeStorage, readCLI = readGitHubCLI, hasCLI = hasGitHubCLI }) {
   function readSaved() {
     try {
       return safeStorage.decryptString(fs.readFileSync(file)).trim() || null;
@@ -47,6 +56,7 @@ function createTokenStore({ file, safeStorage, readCLI = readGitHubCLI }) {
   }
 
   return {
+    hasCLI,
     async resolve() {
       const saved = readSaved();
       if (saved) return { value: saved, source: 'saved' };
@@ -75,4 +85,4 @@ function createTokenStore({ file, safeStorage, readCLI = readGitHubCLI }) {
   };
 }
 
-module.exports = { createTokenStore, readGitHubCLI, ghCandidates };
+module.exports = { createTokenStore, readGitHubCLI, hasGitHubCLI, ghCandidates };

@@ -354,6 +354,16 @@ function uninstallLinux(purge) {
 const INSTALLERS = { darwin: installMac, win32: installWindows, linux: installLinux };
 const UNINSTALLERS = { darwin: uninstallMac, win32: uninstallWindows, linux: uninstallLinux };
 
+/** 설치한 뒤 GitHub을 연결하는 방법. gh가 없는 사람에게는 실행할 수 없는 명령을 권하지 않는다. */
+function connectHint(ghStatus) {
+  if (ghStatus.status === 0) return t('  Signed in through GitHub CLI. Nothing else to set up.', '  GitHub CLI 로그인을 그대로 씁니다. 따로 설정할 것이 없습니다.');
+  const hasGH = !ghStatus.error;
+  return hasGH
+    ? t('  Next: follow the steps in the GitBell window to connect GitHub, or run `gh auth login`.',
+      '  다음: 열린 GitBell 창의 안내대로 GitHub을 연결하거나, `gh auth login`을 실행하세요.')
+    : t('  Next: follow the steps in the GitBell window to connect GitHub.', '  다음: 열린 GitBell 창의 안내대로 GitHub을 연결하세요.');
+}
+
 /** 설치(또는 업데이트). version: 받을 Release 버전(기본은 이 패키지 버전). */
 function install({ version = VERSION } = {}) {
   const installer = INSTALLERS[process.platform];
@@ -361,12 +371,9 @@ function install({ version = VERSION } = {}) {
   console.log(`\n${bold('GitBell')} ${dim('v' + version)}  ${dim(t('GitHub activity in your menu bar or tray', '메뉴 막대·트레이에서 보는 GitHub 활동'))}\n`);
   const where = installer(version);
   console.log(`\n${green('✔')} ${bold(t('Done!', '설치 완료!'))} ${where}`);
-  const ghReady = run('gh', ['auth', 'status']).status === 0;
-  console.log(dim(ghReady
-    ? t('  Signed in through GitHub CLI. Nothing else to set up.', '  GitHub CLI 로그인을 그대로 씁니다. 따로 설정할 것이 없습니다.')
-    : t('  Connect GitHub in the app: run `gh auth login`, or paste a personal access token.',
-      '  앱에서 GitHub을 연결하세요: `gh auth login`을 실행하거나 개인 액세스 토큰을 붙여넣습니다.')));
-  console.log(dim(t(`  Update: ${RUN}@latest · Uninstall: ${RUN} uninstall`, `  업데이트: ${RUN}@latest · 지우기: ${RUN} uninstall`)) + '\n');
+  console.log(dim(connectHint(run('gh', ['auth', 'status']))));
+  console.log(dim(t(`  GitBell tells you when there's an update. Uninstall: ${RUN} uninstall`,
+    `  새 버전이 나오면 GitBell이 알려 줍니다. 지우기: ${RUN} uninstall`)) + '\n');
 }
 
 function uninstall({ purge = false } = {}) {
@@ -423,4 +430,4 @@ function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { main, install, uninstall, assetName, assetURL, windowsPaths, removeLegacyWindows, verify, LINUX, MAC };
+module.exports = { main, connectHint, install, uninstall, assetName, assetURL, windowsPaths, removeLegacyWindows, verify, LINUX, MAC };
