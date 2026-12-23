@@ -129,7 +129,7 @@ class AppModel {
   /**
    * @param {object} deps
    * @param {{loadState(): any, saveState(s): void, loadSettings(): any, saveSettings(s): void}} deps.store
-   * @param {{resolve(): Promise<{value: string, source: 'saved'|'githubCLI'}|null>, save(t: string): boolean, remove(): void, hasCLI?(): Promise<boolean>}} deps.tokens
+   * @param {{resolve(): Promise<{value: string, source: 'saved'|'githubCLI'}|null>, save(t: string): boolean, remove(): void, hasCLI?(): boolean}} deps.tokens
    * @param {(token: string) => {get(path: string): Promise<any>}} deps.createAPI
    * @param {{post(events: object[], playsSound: boolean): void, postTest(playsSound: boolean): void,
    *   postUpdate(version: string, playsSound: boolean): void,
@@ -291,9 +291,8 @@ class AppModel {
     try {
       const token = await this.currentToken();
       if (!token) {
-        const hasCLI = typeof this.deps.tokens.hasCLI === 'function' && await this.deps.tokens.hasCLI();
         if (account !== this.accountGeneration) return;
-        this.hasCLI = hasCLI;
+        this.hasCLI = Boolean(this.deps.tokens.hasCLI?.());
         this.tokenSource = null;
         this.problem = { type: 'noToken' };
         return;

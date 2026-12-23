@@ -537,15 +537,21 @@ function systemFetch(url, options = {}) {
   return net.fetch(String(url), { ...options, cache: 'no-store', credentials: 'omit' });
 }
 
+/** 마지막으로 읽은 최신 릴리스. 그 뒤로 바뀌지 않았으면(304) 본문을 다시 받지 않는다. */
+let latestRelease = { etag: null, version: null };
+
 /** GitHub Releases의 최신 버전('v0.6.0' → '0.6.0'). 토큰 없이 1시간에 한 번 묻는다(주소당 시간당 60회 한도 안). */
 async function fetchLatestVersion() {
   const response = await systemFetch(LATEST_RELEASE_API, {
-    headers: { 'User-Agent': 'GitBell', Accept: 'application/vnd.github+json' },
+    headers: { 'User-Agent': 'GitBell', Accept: 'application/vnd.github+json',
+      ...(latestRelease.etag ? { 'If-None-Match': latestRelease.etag } : {}) },
     signal: AbortSignal.timeout(10000),
   });
+  if (response.status === 304) return latestRelease.version;
   if (!response.ok) return null;
-  const body = await response.json();
-  return typeof body.tag_name === 'string' ? body.tag_name.replace(/^v/, '') : null;
+  const { tag_name: tag } = await response.json();
+  latestRelease = { etag: response.headers.get('etag'), version: typeof tag === 'string' ? tag.replace(/^v/, '') : null };
+  return latestRelease.version;
 }
 
 // MARK: 화면과 주고받기

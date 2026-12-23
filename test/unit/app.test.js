@@ -10,7 +10,7 @@ const path = require('node:path');
 
 const { AppModel, normalizeSettings, URLS } = require('../../src/app-model');
 const { createL10n, parseStrings, loadKoreanStrings, prefersKorean } = require('../../src/l10n');
-const { createTokenStore, ghCandidates, hasGitHubCLI } = require('../../src/token-store');
+const { createTokenStore, ghCandidates, readGitHubCLI } = require('../../src/token-store');
 const { createFileStore } = require('../../src/file-store');
 const { panelPosition } = require('../../src/window-position');
 const { demoState } = require('../../src/demo-data');
@@ -327,7 +327,7 @@ test('AppModel: GitHub CLI가 있을 때만 터미널 명령을 안내한다', a
   const { model, copied } = harness({ token: null });
   await model.refresh();
   assert.equal(model.viewModel().hasCLI, false);
-  model.deps.tokens.hasCLI = async () => true;
+  model.deps.tokens.hasCLI = () => true;
   await model.refresh();
   assert.equal(model.viewModel().hasCLI, true);
   assert.equal(model.needsToken, true);
@@ -410,12 +410,13 @@ test('토큰: 암호화해 저장하고, 암호화할 수 없으면 저장하지
     encryptString: (text) => Buffer.from(text).map((b) => b ^ 0x5a),
     decryptString: (buffer) => Buffer.from(buffer).map((b) => b ^ 0x5a).toString(),
   });
-  const unavailable = createTokenStore({ file, safeStorage: fakeSafeStorage(false), readCLI: async () => null });
+  const unavailable = createTokenStore({ file, safeStorage: fakeSafeStorage(false), readCLI: async () => ({ token: null, isInstalled: false }) });
   assert.equal(unavailable.save('ghp_secret'), false);
   assert.equal(fs.existsSync(file), false);
 
-  const store = createTokenStore({ file, safeStorage: fakeSafeStorage(true), readCLI: async () => 'cli-token' });
+  const store = createTokenStore({ file, safeStorage: fakeSafeStorage(true), readCLI: async () => ({ token: 'cli-token', isInstalled: true }) });
   assert.deepEqual(await store.resolve(), { value: 'cli-token', source: 'githubCLI' }, '저장한 토큰이 없으면 gh');
+  assert.equal(store.hasCLI(), true);
   assert.equal(store.save('ghp_secret'), true);
   assert.equal(fs.readFileSync(file).includes('ghp_secret'), false, '평문이 아니다');
   assert.deepEqual(await store.resolve(), { value: 'ghp_secret', source: 'saved' }, '저장한 토큰이 먼저');
@@ -430,9 +431,11 @@ test('토큰: Windows에서는 gh를 PATH와 기본 설치 위치에서 찾는�
   assert.deepEqual(ghCandidates({}, 'linux'), ['gh']);
 });
 
-test('토큰: gh가 설치돼 있는지 본다', async () => {
-  assert.equal(await hasGitHubCLI([process.execPath]), true, '실행되는 프로그램이 있다');
-  assert.equal(await hasGitHubCLI([path.join(os.tmpdir(), 'no-such-gh')]), false);
+test('토큰: 로그인하지 않은 gh와 설치하지 않은 gh를 한 번의 실행으로 가린다', async () => {
+  const missing = path.join(os.tmpdir(), 'no-such-gh');
+  // node는 'auth token'을 모르니 로그인하지 않은 gh처럼 실패한다.
+  assert.deepEqual(await readGitHubCLI([missing, process.execPath]), { token: null, isInstalled: true });
+  assert.deepEqual(await readGitHubCLI([missing]), { token: null, isInstalled: false });
 });
 
 test('파일 저장: 상태와 설정을 JSON으로 남기고, 망가진 파일은 없는 것으로 본다', () => {
