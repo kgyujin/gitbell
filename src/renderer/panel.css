@@ -58,13 +58,18 @@
   }
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+  /* 줄 높이를 정수로 맞춘다. 소수(11px 글자는 14.85px)면 다시 그릴 때마다 반올림이 어긋나, 스크롤해 둔 목록이 1px씩 밀리거나
+     화면 배율 200%에서 묶음 제목 아래에 밝은 선이 남았다. */
+  line-height: round(1.35em, 1px);
+}
 
 html, body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 12px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font: 12px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   overflow: hidden;
   user-select: none;
   /* 한국어는 낱말 중간에서 줄을 바꾸지 않는다('없습 / 니다' 방지). 긴 URL 같은 건 .title의 overflow-wrap이 끊는다. */
@@ -351,8 +356,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text
 .kind-badge .icon { width: 13px; height: 13px; stroke-width: 2.6; }
 
 .row-text { display: grid; gap: 3px; min-width: 0; flex: 1; }
-/* 줄 높이를 정수로 맞춘다. 소수면 스크롤해 둔 목록을 다시 그릴 때마다 반올림한 만큼(1px) 보던 자리가 밀렸다. */
-.row-text > * { line-height: round(up, 1.35em, 1px); }
 .context, .meta { display: flex; align-items: center; gap: 4px; color: var(--secondary); font-size: 11px; min-width: 0; }
 /* 저장소 이름은 줄이지 않고(반까지), 남은 자리를 브랜치·번호가 나눠 쓴다. 둘 다 줄이면 짧은 저장소 이름이 'a…'가 됐다. */
 .repo { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 0 auto; max-width: 50%; }

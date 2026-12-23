@@ -384,6 +384,19 @@ test('데모 패널: 바뀐 영역만 다시 그리고, 다시 그려도 보던 
   assert.deepEqual(errors, []);
 });
 
+test('데모 패널: 줄 높이가 정수라 다시 그려도 화소가 어긋나지 않는다', async (t) => {
+  const { app, window } = await launch({ args: ['--demo'] });
+  t.after(() => app.close());
+  await window.waitForSelector('.row-item');
+  // .tx는 글자 위아래 여백을 잘라 낸 상자라 소수이고, 바깥 높이에는 영향을 주지 않는다.
+  const fractional = () => window.evaluate(() => [...document.querySelectorAll('.section-header, .row-item, .context, .title, .meta, .since-bar, .setting-block')]
+    .filter((element) => element.getClientRects().length && !Number.isInteger(element.getBoundingClientRect().height))
+    .map((element) => `${element.className} ${element.getBoundingClientRect().height}`));
+  assert.deepEqual(await fractional(), []);
+  await window.evaluate(() => { view = { ...view, showingSettings: true }; render(); });
+  assert.deepEqual(await fractional(), []);
+});
+
 test('데모 패널: 다른 메뉴를 열면 앞 메뉴 단추는 닫힘으로 읽힌다', async (t) => {
   const { app, window } = await launch({ args: ['--demo'] });
   t.after(() => app.close());
