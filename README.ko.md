@@ -80,9 +80,12 @@ GNOME에서는 트레이 아이콘을 보려면 [AppIndicator 확장](https://ex
 
 <img src="docs/readme/onboarding-ko.png" alt="GitHub 계정 연결 화면" width="360" align="right">
 
-[GitHub CLI](https://cli.github.com)를 쓰고 있다면 따로 할 일이 없습니다. `gh` 로그인을 그대로 씁니다.
+처음 열면 GitBell이 순서대로 안내합니다. 터미널은 쓰지 않아도 됩니다.
 
-쓰지 않는다면 `repo`, `notifications`, `read:org` 권한을 준 [개인 액세스 토큰](https://github.com/settings/tokens/new?scopes=repo,notifications,read:org&description=GitBell)을 앱에 붙여넣으세요.
+1. **GitHub 열기**를 누르세요. 필요한 권한을 미리 골라 둔 토큰(GitBell이 내 활동을 읽게 해 주는 열쇠) 만들기 페이지가 열립니다. 맨 아래의 **Generate token**을 누르세요.
+2. 만든 토큰을 복사해 GitBell에 붙여넣으세요. 바로 연결됩니다.
+
+[GitHub CLI](https://cli.github.com)에 이미 로그인해 두었다면 할 일이 없습니다. `gh` 로그인을 그대로 씁니다. GitBell을 쓰려고 새로 설치할 필요는 없습니다.
 
 > [!TIP]
 > 세분화 토큰(fine-grained)은 알림함을 읽지 못합니다. 이 토큰도 쓸 수 있지만, 그때는 최근 push가 있는 저장소만 확인합니다.
@@ -181,7 +184,7 @@ GNOME에서는 트레이 아이콘을 보려면 [AppIndicator 확장](https://ex
 **알림**, **목록**, **일반** 탭으로 나뉩니다. 일반 탭에서는 이런 것을 정합니다.
 
 - **어디서나 GitBell 열기.** 어느 앱에서든 단축키로 패널을 열고 닫습니다. 기본은 <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>G</kbd>(Mac: <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>G</kbd>)이고, 바꾸거나 끌 수 있습니다.
-- **트레이 수.** 모든 안 읽음을 셀지, 나를 기다리는 일만 셀지 고릅니다. 트레이의 종에는 작은 고양이 귀가 있고, 안 읽은 것이 있으면 속이 채워져서 수를 꺼도 알 수 있습니다.
+- **트레이 수.** 모든 안 읽음을 셀지, 나를 기다리는 일만 셀지 고릅니다. 종에는 작은 고양이 귀가 있습니다. 수를 꺼도 안 읽은 것이 있으면 macOS는 종의 속이 채워지고, Windows와 Linux는 빨간 점이 붙습니다.
 
 GitBell은 시스템의 밝은·어두운 화면과 언어(한국어·영어)를 따르고, 키보드와 화면 읽기 프로그램(VoiceOver, 내레이터)으로도 쓸 수 있습니다.
 
@@ -220,12 +223,14 @@ GitBell은 몇 분마다(1·2·5·10·15분, 기본 1분) 확인하면서 [API �
 ## 업데이트와 지우기
 
 ```bash
-npx gitbell@latest                  # 업데이트
+npx gitbell@latest                  # 터미널에서 업데이트
 npx gitbell uninstall               # 앱만 지우고 설정은 남기기
 npx gitbell uninstall --purge       # 설정, 기록, 저장한 토큰까지 지우기
 ```
 
-새 버전이 나오면 패널 위쪽 띠로, 알림을 켜 두었다면 알림으로도 알려 줍니다. 누르면 내려받기 페이지가 열리고, 새 설치 파일로 설치하면 설정과 기록은 그대로 이어집니다.
+새 버전이 나오면 패널의 띠로, 알림을 켜 두었다면 알림으로도 알려 줍니다. **업데이트**를 누르면 GitBell이 새 버전을 받아 GitHub Release의 파일과 같은지 확인하고, 설치한 뒤 다시 열립니다. 설정과 기록은 그대로 이어집니다. **나중에**를 누르면 하루 동안 띠를 숨기고, 그동안에도 설정 화면 맨 아래에서 업데이트할 수 있습니다.
+
+`.deb`로 설치했거나 쓰기 권한이 없는 폴더에 둔 앱은 스스로 바꿀 수 없습니다. 이때는 단추가 **내려받기**로 바뀌고 내려받기 페이지를 엽니다.
 
 Node.js 없이 지울 때는 각 OS의 방법을 따릅니다. 설정과 기록은 남으니, 모두 지우려면 아래 폴더도 지우세요.
 

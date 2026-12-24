@@ -19,7 +19,7 @@ const CENTER_TOLERANCE = 2;
 const STATES = {
   list: () => {},
   banners: () => {
-    view = { ...view, availableUpdate: '9.9.9', readUndo: { text: 'Marked 2 items as read' },
+    view = { ...view, update: window.UPDATE, readUndo: { text: 'Marked 2 items as read' },
       problemMessage: 'Your GitHub token is invalid or expired. Update it in Settings.', problemOpensSettings: true };
     render();
   },
@@ -37,10 +37,13 @@ const STATES = {
   },
   empty: () => { view = { ...view, sections: [], isFiltering: false, isFirstLoad: false }; render(); },
   noMatch: () => { view = { ...view, sections: [], isFiltering: true }; render(); },
+  updating: () => { view = { ...view, update: { ...window.UPDATE, phase: 'downloading', percent: 42 } }; render(); },
+  updateFailed: () => { view = { ...view, update: { ...window.UPDATE, phase: 'failed' } }; render(); },
   onboarding: () => { view = { ...view, showsOnboarding: true }; render(); },
+  onboardingCLI: () => { view = { ...view, showsOnboarding: true, hasCLI: true, update: window.UPDATE }; render(); },
   settings: () => { view = { ...view, showingSettings: true }; render(); },
   settingsList: () => { view = { ...view, showingSettings: true }; render(); document.querySelector('[data-ui="tab:list"]').click(); },
-  settingsGeneral: () => { view = { ...view, showingSettings: true }; render(); document.querySelector('[data-ui="tab:general"]').click(); },
+  settingsGeneral: () => { view = { ...view, showingSettings: true, update: { ...window.UPDATE, isPostponed: true } }; render(); document.querySelector('[data-ui="tab:general"]').click(); },
   // 아주 긴 숨긴 저장소 이름이 설정 화면 전체를 옆으로 밀면 안 된다.
   settingsLongNames: () => {
     view = { ...view, showingSettings: true, settings: { ...view.settings,
@@ -50,7 +53,7 @@ const STATES = {
   // 화면이 작으면(높이 360px) 목록·빈 화면이 줄고, 아래 띠와 바닥 줄은 패널 안에 남아야 한다.
   smallEmpty: () => {
     document.documentElement.style.setProperty('--max-height', '360px');
-    view = { ...view, sections: [], isFiltering: false, isFirstLoad: false, availableUpdate: '9.9.9', readUndo: { text: 'Marked 2 items as read' } };
+    view = { ...view, sections: [], isFiltering: false, isFirstLoad: false, update: window.UPDATE, readUndo: { text: 'Marked 2 items as read' } };
     render();
   },
   smallOnboarding: () => {
@@ -166,6 +169,7 @@ for (const lang of ['en', 'ko']) {
       t.after(() => app.close());
       await window.emulateMedia({ colorScheme: scheme });
       await window.waitForSelector('.row-item');
+      await window.evaluate(() => { window.UPDATE = { version: '9.9.9', phase: 'idle', percent: 0, isPostponed: false, canInstall: true }; });
       const problems = [];
       for (const [name, apply] of Object.entries(STATES)) {
         await window.evaluate(`(${apply.toString()})()`);

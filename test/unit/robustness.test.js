@@ -198,7 +198,8 @@ test('로그인할 때 열기는 화면을 그릴 때마다 OS에 묻지 않고,
   assert.equal(asked, 1);
   model.setLaunchAtLogin(true);
   assert.equal(model.viewModel().settings.launchAtLogin, true);
-  on = false; // 시스템 설정에서 끔
+  // 시스템 설정에서 끔
+  on = false;
   model.setShowingSettings(true);
   assert.equal(model.viewModel().settings.launchAtLogin, false);
 });

@@ -1,5 +1,5 @@
 # 설치 파일 배포. Actions 탭에서 손으로 실행한다(main에서만).
-# 하는 일: package.json 버전이 GitHub Release와 npm에 아직 없는지, 릴리스 노트(docs/release-notes/v<버전>.md)가 있는지 확인 → 세 OS에서 테스트하고 설치 파일을 만든다
+# 하는 일: package.json 버전이 GitHub Release와 npm에 아직 없는지, 릴리스 노트(docs/release-notes/v<버전>.md)가 있는지, npm이 이 워크플로의 배포를 받아 주는지 확인 → 세 OS에서 테스트하고 설치 파일을 만든다
 #          → v<버전> 태그와 GitHub Release를 만들고 설치 파일을 올린다 → npm에 설치기(npx gitbell)를 배포한다.
 # npm은 설치 파일을 올린 뒤에 배포한다. npx gitbell은 같은 버전의 Release 파일을 받기 때문이다.
 # npm 신뢰 배포(OIDC)를 쓰므로 토큰을 저장하지 않는다. npmjs.com의 gitbell → Settings → Trusted Publisher에
@@ -18,6 +18,9 @@ jobs:
   version:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -42,6 +45,21 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      # npm publish와 같은 방법으로 배포 권한을 먼저 받아 본다. 신뢰 배포자가 없으면 아무것도 공개하지 않고 여기서 멈춘다.
+      # (전에는 GitHub Release를 만든 뒤에야 npm이 E404로 실패해, npx gitbell이 앞 버전을 설치했다.)
+      - name: Check npm accepts this workflow
+        run: |
+          id_token=$(curl -sSf --retry 3 --max-time 30 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=npm%3Aregistry.npmjs.org" | jq -r .value)
+          echo "::add-mask::$id_token"
+          status=$(curl -sS --retry 3 --max-time 30 -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $id_token" \
+            https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/gitbell)
+          case "$status" in
+            2??) echo "npm accepts this workflow." ;;
+            *)
+              echo "::error::npm does not accept this workflow (HTTP $status), so nothing was released. Run: npx npm@11 trust github gitbell --repo kgyujin/gitbell --file release.yml --allow-publish"
+              exit 1 ;;
+          esac
 
   build:
     needs: version
@@ -91,7 +109,7 @@ jobs:
           gh release create "v$VERSION" installers/* --target "$GITHUB_SHA" --title "GitBell $VERSION" --notes-file "docs/release-notes/v$VERSION.md"
 
   npm:
-    needs: release
+    needs: [version, release]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -105,4 +123,16 @@ jobs:
       - name: Use an npm that supports trusted publishing
         run: npm install -g npm@^11.5.1
       - name: Publish the installer (npx gitbell)
-        run: npm publish --provenance --access public
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          # 손으로 먼저 배포했으면 할 일이 없다. 이 작업만 다시 실행해도 실패하지 않는다.
+          if npm view "gitbell@$VERSION" version >/dev/null 2>&1; then
+            echo "gitbell@$VERSION is already on npm."
+            exit 0
+          fi
+          # 신뢰 배포자가 등록되지 않았거나 값이 다르면 npm은 권한 오류 대신 E404로 답한다.
+          npm publish --provenance --access public || {
+            echo "::error::npm publish failed. If the error is E404, register the trusted publisher on npmjs.com (gitbell, Settings, Trusted Publisher, GitHub Actions: kgyujin/gitbell, release.yml), then re-run this job."
+            exit 1
+          }

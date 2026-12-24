@@ -88,16 +88,18 @@ async function refresh(api, current, { now, includeOwn, readAll = false, config 
   const notificationsSince = Math.min(sinceMs, ...unreadThreadTimes);
   const [repos, notifications] = await Promise.all([
     api.get(`user/repos?sort=pushed&direction=desc&per_page=${config.discoveryPageSize}`
-      + '&affiliation=owner,collaborator,organization_member'),
+      + '&affiliation=owner,collaborator,organization_member', { slim: slimRepos }),
     // 알림함은 1시간 단위로 맞춘 since로 읽는다. 같은 주소가 1시간 동안 반복돼 304(한도 미사용)를 받는다.
     // 넓게 읽은 앞부분은 저장소별 마지막 읽은 시각과 견줘 거른다(planRepos).
-    api.get(`notifications?all=true&since=${iso(Math.floor(notificationsSince / 3600000) * 3600000)}&per_page=50`).catch(optional),
+    api.get(`notifications?all=true&since=${iso(Math.floor(notificationsSince / 3600000) * 3600000)}&per_page=50`,
+      { slim: slimNotifications }).catch(optional),
   ]);
   const selected = WatchState.planRepos(repos, notifications, {
-    lastRead, retry: Object.keys(retry), since, now, lowBudget: budgetLow(), readAll, config });
+    lastRead, signals: state.signals, retry: Object.keys(retry), since, now, lowBudget: budgetLow(), readAll, config });
+  const signals = WatchState.repoSignals(repos, notifications);
 
   const threadKeys = Attention.requestedThreadKeys(notifications, WatchState.notificationKey);
-  const { events, failed, retryable, rateLimit, read } = await collect(api, selected, sinceFor, config, { me: state.me, threadKeys });
+  const { events, failed, retryable, rateLimit, read } = await collect(api, selected, sinceFor, config, { me: state.me, threadKeys, signals });
   // 저장소를 읽다가 한도에 걸렸으면 이번 결과를 버린다. 마지막 확인 시각을 그대로 두어야
   // 한도가 풀린 뒤 이 구간을 다시 읽는다(앞으로 밀면 그 사이 활동이 빠진다).
   if (rateLimit) throw rateLimit;
@@ -109,8 +111,10 @@ async function refresh(api, current, { now, includeOwn, readAll = false, config 
   const isFirstRun = state.lastChecked == null;
   state.retrySince = isFirstRun ? {} : Object.fromEntries(retryable.map((repo) => [repo, sinceFor(repo)]));
   const nextRead = Object.fromEntries(Object.entries(lastRead).filter(([, value]) => Date.parse(now) - Date.parse(value) < config.activeWindow));
-  for (const repo of selected) if (!failed.includes(repo)) nextRead[repo] = now;
+  const readRepos = selected.filter((repo) => !failed.includes(repo));
+  for (const repo of readRepos) nextRead[repo] = now;
   state.lastRead = nextRead;
+  WatchState.rememberSignals(state, signals, readRepos);
   // 리뷰 요청: 새로 생긴 요청은 활동으로 넣고, 더는 기다리지 않는 요청(리뷰함·요청 취소·PR 닫힘)의 활동은 읽음으로 바꾼다.
   const requests = Attention.mergeReviewRequests(state.reviewRequests, read, now);
   state.reviewRequests = requests.requests;
@@ -127,7 +131,7 @@ async function refresh(api, current, { now, includeOwn, readAll = false, config 
   // 몇 개씩 동시에 읽고, 한도에 걸리면 남은 것은 다음 확인으로 미룬다(더 보내도 실패하고 2차 한도 위험만 커진다).
   // API 한도가 넉넉하지 않으면 커밋 제목은 다음으로 미룬다(목록에는 제목 없이 먼저 보인다).
   const pending = budgetLow() ? [] : state.history.filter((e) => isPush(e.kind) && !e.detailResolved);
-  const details = await inChunks(pending, config.maxConcurrentRepos, (event) => resolvePushDetail(api, event),
+  const details = await inChunks(pending, config.maxConcurrentRepos, (event) => resolvePush(api, event),
     (detail) => detail.hitRateLimit);
   for (const { event: resolved } of details) {
     WatchState.update(state, resolved);
@@ -137,10 +141,6 @@ async function refresh(api, current, { now, includeOwn, readAll = false, config 
   return { state, newEvents, failedRepos: failed, notificationsUnavailable: notifications == null };
 }
 
-/**
- * 저장소들을 읽는다. sinceFor(repo): 저장소마다 읽기 시작할 시각(지난번에 실패한 저장소는 더 앞부터 읽는다).
- * 문자열 하나를 주면 모든 저장소에 같은 시각을 쓴다.
- */
 /**
  * '내 리뷰'를 처음부터 맞게: 아직 리뷰 기록을 채우지 않은 저장소는 목록에 있는 남의 PR 리뷰를 GraphQL 질의 한 번으로 읽는다.
  * 저장소마다 한 번뿐이고(state.reviewsKnown), 그 뒤로는 바뀐 PR의 리뷰만 읽는다. 실패하면 다음 확인에서 다시 한다.
@@ -165,8 +165,12 @@ async function seedReviews(api, state, read, config, now) {
   });
 }
 
-async function collect(api, repos, sinceFor, config, { me = '', threadKeys = new Set() } = {}) {
-  const sinceOf = typeof sinceFor === 'function' ? sinceFor : () => sinceFor;
+/**
+ * 저장소들을 읽는다.
+ * @param {(repo: string) => string} sinceFor  저장소마다 읽기 시작할 시각(지난번에 실패한 저장소는 더 앞부터 읽는다)
+ * @param {{me: string, threadKeys: Set<string>, signals: object}} context  signals: WatchState.repoSignals
+ */
+async function collect(api, repos, sinceFor, config, { me, threadKeys, signals }) {
   const events = [];
   /** 읽은 저장소의 PR 목록, 거기서 찾은 내게 온 리뷰 요청, 바뀐 PR의 리뷰('내 리뷰'에 쓴다). */
   const read = {};
@@ -176,9 +180,9 @@ async function collect(api, repos, sinceFor, config, { me = '', threadKeys = new
   let rateLimit = null;
   // 한꺼번에 너무 많이 보내지 않도록 maxConcurrentRepos개씩 나눠 읽고, 한도에 걸리면 남은 저장소는 읽지 않는다.
   const results = await inChunks(repos, config.maxConcurrentRepos, async (repo) => {
-    const since = sinceOf(repo);
+    const since = sinceFor(repo);
     try {
-      const raw = await snapshot(api, repo, since, config);
+      const raw = await snapshot(api, repo, since, { config, pushedAt: signals[repo] && signals[repo].pushedAt });
       read[repo] = { pulls: raw.pulls, requests: Attention.reviewRequestsFrom(raw.pulls, repo, me, threadKeys), reviewsByPR: raw.reviewsByPR };
       return { repo, built: EventBuilder.build(raw, repo, since, me) };
     } catch (error) {
@@ -195,16 +199,33 @@ async function collect(api, repos, sinceFor, config, { me = '', threadKeys = new
   return { events, failed: failed.sort(), retryable: retryable.sort(), rateLimit, read };
 }
 
-async function snapshot(api, repo, since, config = WatchState.DEFAULT_CONFIG) {
-  const [pulls, reviewComments, issueComments, activity] = await Promise.all([
+/** GitHub이 준 두 시각을 견줄 때 두는 여유. */
+const SINCE_SLACK = 60 * 1000;
+
+/**
+ * 저장소 하나의 원자료(EventBuilder.build의 입력). since 뒤로 생긴 것이 있을 수 없는 요청은 보내지 않는다.
+ * - 활동(push·브랜치): 마지막 push(pushedAt)가 since보다 앞이면 새 활동이 없다. pushedAt을 모르면 읽는다.
+ * - 리뷰 댓글: 댓글이 달리면 그 PR의 updated_at이 바뀐다. 바뀐 PR이 없으면 새 리뷰 댓글도 없다.
+ */
+async function snapshot(api, repo, since, { config = WatchState.DEFAULT_CONFIG, pushedAt = null } = {}) {
+  const isBefore = (value) => Date.parse(value) < Date.parse(since) - SINCE_SLACK;
+  const [pulls, issueComments, activity] = await Promise.all([
     api.get(`repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=30`, { slim: slimPulls }),
-    recentComments(api, repo, 'pulls', since),
     recentComments(api, repo, 'issues', since),
-    api.get(`repos/${repo}/activity?per_page=50`),
+    isBefore(pushedAt) ? [] : api.get(`repos/${repo}/activity?per_page=50`, { slim: slimActivity }),
   ]);
-  const updated = pulls.filter((pull) => pull.updated_at && Date.parse(pull.updated_at) >= Date.parse(since));
-  // 리뷰를 남기면 PR의 updated_at이 바뀐다. 지난 확인 뒤로 바뀌지 않은 PR은 그때 읽은 리뷰를 그대로 쓴다
-  // (바뀐 PR은 겹쳐 읽는 시간 동안 확인마다 다시 읽혀, GraphQL 요청이 활동보다 몇 배 많았다).
+  const [reviewComments, reviewsByPR] = await Promise.all([
+    pulls.every((pull) => isBefore(pull.updated_at)) ? [] : recentComments(api, repo, 'pulls', since),
+    updatedReviews(api, repo, pulls.filter((pull) => Date.parse(pull.updated_at) >= Date.parse(since)), config),
+  ]);
+  return { pulls, reviewsByPR, reviewComments, issueComments, activity };
+}
+
+/**
+ * since 뒤로 바뀐 PR(updated)의 리뷰. 리뷰를 남기면 PR의 updated_at이 바뀌므로, 지난 확인 뒤로 바뀌지 않은 PR은
+ * 그때 읽은 리뷰를 그대로 쓴다(겹쳐 읽는 시간 동안 확인마다 다시 읽혀, GraphQL 요청이 활동보다 몇 배 많았다).
+ */
+async function updatedReviews(api, repo, updated, config) {
   const reviewsByPR = {};
   const changed = [];
   for (const pull of updated) {
@@ -218,7 +239,7 @@ async function snapshot(api, repo, since, config = WatchState.DEFAULT_CONFIG) {
     // 이 PR을 읽지 못했으면(GraphQL이 일부만 돌려줌) 기억하지 않는다. 다음 확인에서 다시 읽는다.
     if (api.remember && Object.hasOwn(fetched, pull.number)) api.remember(reviewKey(repo, pull), reviewsByPR[pull.number]);
   }
-  return { pulls, reviewsByPR, reviewComments, issueComments, activity };
+  return reviewsByPR;
 }
 
 /** 최근 댓글을 읽는 한 쪽 수. 이보다 많이 달렸으면 since로 다시 읽는다. */
@@ -237,13 +258,38 @@ async function recentComments(api, repo, kind, since) {
   return api.get(`repos/${repo}/${kind}/comments?since=${since}&sort=created&direction=desc&per_page=100`, { slim: slimComments });
 }
 
+/** 사람(또는 봇)에서 쓰는 값만 남긴다. */
+const slimUser = (user) => (user ? { login: user.login, avatar_url: user.avatar_url } : null);
+
+/** 저장소 목록에서 쓰는 값만 남긴다. 저장소 하나가 6KB쯤이라 30개를 그대로 두면 확인마다 170KB를 다시 풀었다. */
+function slimRepos(repos) {
+  return repos.map((repo) => ({ full_name: repo.full_name, pushed_at: repo.pushed_at, archived: repo.archived }));
+}
+
+/** 알림함 스레드에서 쓰는 값만 남긴다. 스레드마다 저장소 정보가 통째로 들어 있다. */
+function slimNotifications(threads) {
+  return threads.map((thread) => ({
+    id: thread.id, reason: thread.reason, unread: thread.unread, updated_at: thread.updated_at, last_read_at: thread.last_read_at,
+    subject: thread.subject ? { type: thread.subject.type, url: thread.subject.url } : null,
+    repository: { full_name: thread.repository.full_name },
+  }));
+}
+
+/** 저장소 활동에서 쓰는 값만 남긴다. */
+function slimActivity(activity) {
+  return activity.map((item) => ({
+    id: item.id, activity_type: item.activity_type, ref: item.ref, before: item.before, after: item.after,
+    timestamp: item.timestamp, actor: slimUser(item.actor),
+  }));
+}
+
 /** 댓글에서 GitBell이 쓰는 값만 남긴다(응답 보관소를 작게). 본문은 나를 불렀는지 보려고 그대로 둔다. */
 function slimComments(comments) {
   if (!Array.isArray(comments)) return comments;
   return comments.map((comment) => ({
     id: comment.id, created_at: comment.created_at, html_url: comment.html_url, body: comment.body,
     issue_url: comment.issue_url, pull_request_url: comment.pull_request_url, pull_request_review_id: comment.pull_request_review_id,
-    user: comment.user ? { login: comment.user.login, avatar_url: comment.user.avatar_url } : null,
+    user: slimUser(comment.user),
   }));
 }
 
@@ -262,7 +308,7 @@ function slimPulls(pulls) {
     // 내게 온 리뷰 요청을 가리는 데 쓴다(Attention.reviewRequestsFrom).
     requested_reviewers: Array.isArray(pull.requested_reviewers) ? pull.requested_reviewers.map((user) => user && user.login).filter(Boolean) : [],
     requested_teams: Array.isArray(pull.requested_teams) ? pull.requested_teams.map((team) => team && team.slug).filter(Boolean) : [],
-    user: pull.user ? { login: pull.user.login, avatar_url: pull.user.avatar_url } : null,
+    user: slimUser(pull.user),
     // sha: 내가 리뷰한 뒤 새 커밋이 들어왔는지 본다('내 리뷰').
     head: pull.head ? { ref: pull.head.ref, sha: pull.head.sha, repo: pull.head.repo ? { full_name: pull.head.repo.full_name } : null } : null,
   }));
@@ -319,13 +365,11 @@ function restReview(node) {
   };
 }
 
-/** push에 커밋 수와 마지막 커밋 제목을 채운다. 실패해도 항목은 그대로 보인다. */
+/**
+ * push에 커밋 수와 마지막 커밋 제목을 채운다. 실패해도 항목은 그대로 보인다.
+ * @returns {Promise<{event: object, hitRateLimit: boolean}>} hitRateLimit: 한도에 걸렸는지. 걸렸으면 남은 push는 이번에 읽지 않는다.
+ */
 async function resolvePush(api, event) {
-  return (await resolvePushDetail(api, event)).event;
-}
-
-/** resolvePush와 같고, 한도에 걸렸는지(hitRateLimit)도 알려 준다. 걸렸으면 남은 push는 이번에 읽지 않는다. */
-async function resolvePushDetail(api, event) {
   const resolved = { ...event, detailResolved: true };
   if (!event.after) return { event: resolved, hitRateLimit: false };
   // 한도·네트워크처럼 잠시 뒤 될 수 있는 실패는 '다 읽음'으로 두지 않아 다음 확인 때 다시 읽는다.
@@ -351,8 +395,9 @@ async function resolvePushDetail(api, event) {
     }
   }
   try {
-    const commit = await api.get(`repos/${event.repo}/commits/${event.after}`);
-    resolved.title = firstLine(commit.commit.message);
+    // git/commits는 바뀐 파일 내용 없이 커밋 정보만 준다(commits/…는 파일마다 바뀐 줄까지 준다).
+    const commit = await api.get(`repos/${event.repo}/git/commits/${event.after}`);
+    resolved.title = firstLine(commit.message);
   } catch (error) {
     if (isTemporary(error)) return postponed(error);
     // 커밋이 사라진 경우(404 등)는 다시 읽어도 안 되므로 그대로 둔다.
@@ -370,4 +415,4 @@ function isTemporary(error) {
   return error.kind === 'http' && error.status >= 500;
 }
 
-module.exports = { refresh, collect, snapshot, slimPulls, reviewsFor, restReview, resolvePush, resolvePushDetail, isTemporary, iso, sinceTime };
+module.exports = { refresh, snapshot, reviewsFor, resolvePush, sinceTime };

@@ -52,4 +52,4 @@ function wake(state, newEvents, now) {
   return result;
 }
 
-module.exports = { SNOOZE_CHOICES, snoozeUntil, snooze, unsnooze, wake };
+module.exports = { snoozeUntil, snooze, unsnooze, wake };

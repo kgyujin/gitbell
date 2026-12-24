@@ -47,7 +47,7 @@ test('연결부터 새 활동까지', async (t) => {
   const github = await startFakeGitHub({ token: TOKEN, routes: routes() });
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitbell-data-'));
   const env = isolatedEnv({ GITBELL_DATA_DIR: dataDir, GITBELL_API_URL: github.url });
-  const { app, window, errors } = await launch({ env });
+  const { app, window, errors } = await launch({ env, hidesCLI: true });
   t.after(async () => {
     await app.close();
     github.server.close();
@@ -55,7 +55,9 @@ test('연결부터 새 활동까지', async (t) => {
 
   // 토큰이 없으면 연결 안내가 보인다.
   await window.waitForSelector('.onboarding');
+  await window.getByRole('button', { name: 'Open GitHub' }).waitFor();
   await screenshot(window, 'flow-onboarding');
+  assert.equal(await window.locator('.cli-login').count(), 0, 'GitHub CLI가 없으면 터미널 명령을 보이지 않는다');
 
   if (!(await app.evaluate(({ safeStorage }) => safeStorage.isEncryptionAvailable()))) {
     // 키링이 없는 Linux에서는 암호화할 수 없어 저장을 거절해야 한다. Windows는 DPAPI라 늘 암호화할 수 있다.
@@ -125,6 +127,39 @@ test('연결하지 않았으면 실행할 때 연결 안내를 띄운다(트레�
   const visible = async () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible());
   for (let i = 0; i < 50 && !(await visible()); i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
   assert.equal(await visible(), true);
+});
+
+test('토큰을 만들러 브라우저로 가도 패널이 남아 있고, 붙여넣으면 바로 연결한다', async (t) => {
+  const token = `ghp_${'a1B2'.repeat(9)}`;
+  const github = await startFakeGitHub({ token, routes: routes() });
+  const { app, window } = await launch({ env: isolatedEnv({ GITBELL_API_URL: github.url }) });
+  t.after(async () => {
+    await app.close();
+    github.server.close();
+  });
+  await window.waitForSelector('.onboarding');
+  await useTestKeyOnLinux(app);
+  // 실제 브라우저를 열지 않는다.
+  await app.evaluate(({ shell }) => { shell.openExternal = async (url) => { globalThis.openedURL = url; }; });
+  const blur = () => app.evaluate(({ BrowserWindow }) => {
+    const panel = BrowserWindow.getAllWindows()[0];
+    panel.show();
+    panel.emit('e2e-blur');
+    return panel.isVisible();
+  });
+  assert.equal(await blur(), false, '평소에는 다른 곳을 누르면 숨는다');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
+  await window.evaluate(() => window.gitbell.action('openLink', 'tokenCreation'));
+  assert.match(await app.evaluate(() => globalThis.openedURL), /settings\/tokens\/new\?scopes=repo,notifications,read:org/);
+  assert.equal(await blur(), true, '토큰을 붙여넣을 자리가 남아 있다');
+
+  await window.evaluate((text) => {
+    const input = document.querySelector('#tokenInput');
+    input.value = text;
+    input.dispatchEvent(new Event('paste'));
+  }, token);
+  await window.waitForSelector('.row-item');
+  assert.equal(await blur(), false, '연결한 뒤에는 다시 숨는다');
 });
 
 test('잘못된 토큰이면 연결 안내와 함께 알린다', async (t) => {

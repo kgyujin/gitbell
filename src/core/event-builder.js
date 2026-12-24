@@ -171,4 +171,4 @@ function build(raw, repo, since, me = '') {
   return events.sort((a, b) => time(a.time) - time(b.time));
 }
 
-module.exports = { build, isBot, mentions, numberFromURL, ZERO_SHA };
+module.exports = { build, isBot, mentions, ZERO_SHA };

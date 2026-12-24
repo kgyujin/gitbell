@@ -1,10 +1,8 @@
 // 트레이 아이콘을 누르면 열리는 패널.
 //
-// 위:   제목 · 검색 · 모두 읽음 · 새로고침 · 설정
-//       (검색창)  종류 칩(전체·PR·리뷰·커밋)  내 PR · 안 읽음만
-//       저장소 고르기 · 정렬 고르기  N개
-// 가운데: 묶음(날짜·저장소·안 읽음)별 활동 목록
-// 아래: 마지막 확인 시각 · GitHub 열기
+// 위(#header, #filters): 제목, 검색, 모두 읽음, 새로고침, 설정, 종류 칩, 저장소와 정렬 고르기
+// 가운데(#notices, #content): 알려 줄 문제, 묶음(날짜·저장소·안 읽음)별 활동 목록이나 내 리뷰
+// 아래(#bottom): 되돌리기, 새 버전, 마지막 확인 시각
 //
 // 앱 상태는 주 프로세스가 갖고 있고, 이 화면은 받은 view를 그리기만 한다.
 // 검색창·토큰 입력칸은 다시 그리지 않고 옮겨 붙여, 입력 중(한글 조합 포함)에 글자가 끊기지 않게 한다.
@@ -45,7 +43,6 @@ const esc = (value) => String(value == null ? '' : value)
 const attr = (value) => esc(JSON.stringify(value));
 const $ = (selector) => document.querySelector(selector);
 
-/** 'now', '3분 전'처럼 짧은 상대 시간. */
 /** '3분 전' 포매터. 목록의 줄마다 불려서 언어마다 한 번만 만든다(만들기가 줄마다 그리는 것보다 비싸다). */
 let relativeFormatter = null;
 function relativeFormat() {
@@ -91,7 +88,7 @@ function iconButton(symbol, title, attrs, { active = false, spinning = false } =
   return `<button class="icon-button${active ? ' active' : ''}${spinning ? ' spinning' : ''}" type="button" title="${esc(title)}" aria-label="${esc(title)}" ${attrs}>${icon(symbol)}</button>`;
 }
 
-// MARK: - 위쪽
+// MARK: 위쪽
 
 /**
  * 앱 아이콘과 같은 로고: 보라 네모 위 흰 고양이 종. 선 아이콘(16px)으로는 귀가 안 보여 메뉴 막대 아이콘의
@@ -110,13 +107,13 @@ function renderHeader() {
   // 연결 안내 화면에는 목록이 없어 안 읽은 수와 '모두 읽음'을 보이지 않는다.
   const unread = view.unreadCount > 0 && !view.showsOnboarding
     ? `<span class="count-badge" aria-hidden="true">${view.unreadCount}</span><span class="sr-only">${esc(format('%lld unread', view.unreadCount))}</span>` : '';
-  $('#header').innerHTML = `
+  draw('#header', `
     <span class="brand">${brandLogo()}<strong>GitBell</strong>${unread}</span>
     <span class="spacer"></span>
     ${view.showsOnboarding ? '' : iconButton('search', keys(t('Search (Ctrl+F)')), 'data-ui="toggleSearch"', { active: view.showingSearch && !view.showingReviews })}
     ${view.unreadCount > 0 && !view.showsOnboarding ? iconButton('checkCircle', t('Mark all as read'), actionAttrs('markRead')) : ''}
     ${iconButton('refresh', keys(t('Refresh (Ctrl+R)')), actionAttrs('refresh'), { spinning: view.isRefreshing })}
-    ${iconButton('settings', keys(t('Settings (Ctrl+,)')), actionAttrs('setShowingSettings', true))}`;
+    ${iconButton('settings', keys(t('Settings (Ctrl+,)')), actionAttrs('setShowingSettings', true))}`);
 }
 
 function renderSearch(showingReviews = false) {
@@ -197,10 +194,10 @@ function renderQuiet() {
   return `<div class="quiet-bar">${icon('moon', 'tint-purple')}<span>${esc(view.quiet.text)}</span><span class="spacer"></span>${resume}</div>`;
 }
 
-/** 패널을 마지막으로 닫은 뒤 쌓인 안 읽은 소식을 종류별 수로. 누르면 그 종류만 거른다. */
+/** 패널을 마지막으로 닫은 뒤 쌓인 안 읽은 소식을 종류별 수로. 누르면 그 종류만 거른다. 거른 목록이 비었으면 헷갈리지 않게 감춘다. */
 function renderSince() {
   const since = view.sinceLastSeen;
-  if (!since) return '';
+  if (!since || view.visibleCount === 0) return '';
   return `<div class="since-bar"><span class="since-title">${esc(format('%lld new since you last looked', since.count))}</span>
     ${since.buckets.map((bucket) => `<button type="button" class="since-chip" ${actionAttrs('setQuery', { search: `type:${bucket.type} is:unread` })}>${esc(bucket.label)} <strong>${bucket.count}</strong></button>`).join('')}</div>`;
 }
@@ -212,7 +209,7 @@ function renderProblem() {
   return `<div class="problem">${icon('warning', 'tint-orange')}<span>${esc(view.problemMessage)}</span>${settings}</div>`;
 }
 
-// MARK: - 목록
+// MARK: 목록
 
 function renderList() {
   if (view.sections.length === 0 && view.waiting.count === 0) {
@@ -302,7 +299,7 @@ function renderRow(event, { snoozed = false } = {}) {
           ${event.showsRepository ? `<span class="repo">${esc(event.repoName)}</span>` : ''}
           ${event.target ? `<span class="target">${esc(event.target)}</span>` : ''}
           <span class="spacer"></span>
-          <span class="time" id="${esc(timeId)}" data-time="${esc(event.time)}">${esc(relative(event.time))}</span>
+          <span class="time" id="${esc(timeId)}" data-time="${esc(event.time)}"></span>
         </span>
         <span class="title" dir="auto" title="${esc(event.title)}">${esc(event.title)}</span>
         <span class="meta"><span class="kind tint-${tint}">${esc(event.kindLabel)}</span>
@@ -325,11 +322,34 @@ function renderUndo() {
     <span class="spacer"></span><button type="button" class="link with-icon" ${actionAttrs('undoMarkRead')}>${icon('undo')}${esc(t('Undo'))}</button></div>`;
 }
 
+/** 새 버전 띠: 지금 업데이트할지 나중에 할지 고른다. 받는 동안에는 진행을, 실패하면 다시 시도와 직접 받기를 보인다. */
 function renderUpdate() {
-  if (!view.availableUpdate) return '';
-  return `<button type="button" class="update" ${actionAttrs('openUpdate')}>
-    ${icon('download', 'accent')}<span>${esc(format('GitBell %@ is available', view.availableUpdate))}</span>
-    <span class="spacer"></span><span class="accent with-icon">${esc(t('Download'))}${icon('external')}</span></button>`;
+  const { update } = view;
+  if (!update || update.isPostponed) return '';
+  const bar = (text, buttons = '', extra = '') => `<div class="update">${icon('download', 'accent')}<span class="update-text">${esc(text)}</span>
+    <span class="spacer"></span>${buttons}${extra}</div>`;
+  if (update.phase === 'downloading') {
+    return bar(format('Downloading GitBell %@… %lld%', update.version, update.percent), '',
+      `<progress class="update-progress" max="100" value="${update.percent}" aria-label="${esc(t('Update'))}"></progress>`);
+  }
+  if (update.phase === 'installing') return bar(t('Installing. GitBell will reopen in a moment…'));
+  if (update.phase === 'failed') {
+    return bar(t("Couldn't update GitBell."), `<button type="button" class="pill" ${actionAttrs('openUpdate')}>${esc(t('Download'))}${icon('external')}</button>
+      <button type="button" class="pill primary" ${actionAttrs('installUpdate')}>${esc(t('Try again'))}</button>`);
+  }
+  return bar(format('GitBell %@ is available', update.version), `<button type="button" class="pill" ${actionAttrs('postponeUpdate')}>${esc(t('Later'))}</button>
+    ${update.canInstall
+    ? `<button type="button" class="pill primary" ${actionAttrs('installUpdate')}>${esc(t('Update'))}</button>`
+    : `<button type="button" class="pill primary" ${actionAttrs('openUpdate')}>${esc(t('Download'))}${icon('external')}</button>`}`);
+}
+
+/** 설정 바닥 줄의 새 버전. '나중에'로 미뤄 두었어도 여기서 업데이트할 수 있다. */
+function renderSettingsUpdate() {
+  const { update } = view;
+  if (!update) return '';
+  if (update.phase === 'downloading') return `<span class="tag">${update.percent}%</span>`;
+  if (update.phase === 'installing') return `<span class="tag">${esc(t('Installing…'))}</span>`;
+  return `<button type="button" class="tag" ${actionAttrs('installUpdate')}>${esc(format('Update to %@', update.version))}</button>`;
 }
 
 function renderFooter() {
@@ -337,7 +357,7 @@ function renderFooter() {
     <button type="button" class="link with-icon" ${actionAttrs('openLink', 'notifications')}>${esc(t('Open GitHub'))}${icon('external')}</button></footer>`;
 }
 
-// MARK: - 처음 연결 안내
+// MARK: 처음 연결 안내
 
 function renderOnboarding() {
   return `
@@ -345,19 +365,26 @@ function renderOnboarding() {
       <div><h2>${esc(t('Connect your GitHub account'))}</h2>
         <p class="secondary">${esc(t('GitBell reads your repositories and notifications to show pull requests, reviews, merges and commits.'))}</p></div>
       <div class="step"><span class="step-number">1</span><div>
-        <strong>${esc(t('Already use GitHub CLI?'))}</strong>
-        <p class="secondary">${esc(t('Run this in a terminal, then check again.'))}</p>
-        <div class="row"><code>gh auth login</code><span class="spacer"></span>
-          <button type="button" class="pill" ${actionAttrs('refresh')}>${icon('refresh')}${esc(t('Check again'))}</button></div>
+        <strong>${esc(t('Create a token on GitHub'))}</strong>
+        <p class="secondary">${esc(t('A token is a key that lets GitBell read your GitHub activity. The permissions are already selected, so scroll to the bottom and press the green Generate token button.'))}</p>
+        <div class="row"><button type="button" class="button with-icon" ${actionAttrs('openLink', 'tokenCreation')}>${esc(t('Open GitHub'))}${icon('external')}</button></div>
       </div></div>
       <div class="step"><span class="step-number">2</span><div>
-        <strong>${esc(t('Or paste a personal access token'))}</strong>
+        <strong>${esc(t('Copy the token and paste it here'))}</strong>
         <div data-slot="token"></div>
       </div></div>
+      ${view.hasCLI ? `<div class="cli-login"><strong>${esc(t('Or sign in with GitHub CLI'))}</strong>
+        <p class="secondary">${esc(t('GitHub CLI is installed on this computer. Run this in a terminal, then check again.'))}</p>
+        <div class="row"><code>gh auth login</code>
+          <button type="button" class="pill" ${actionAttrs('copyCLICommand')}>${icon('copy')}${esc(t('Copy'))}</button><span class="spacer"></span>
+          <button type="button" class="pill" ${actionAttrs('refresh')}>${icon('refresh')}${esc(t('Check again'))}</button></div></div>` : ''}
       <p class="secondary small with-icon">${icon('lock')}${esc(t('Your token is encrypted by your operating system and stored only on this computer.'))}</p>
       ${platform === 'win32' ? `<p class="secondary small">${esc(t('Windows hides new tray icons. To always see the bell and its unread count, open ^ next to the clock and drag GitBell onto the taskbar.'))}</p>` : ''}
     </div>`;
 }
+
+/** GitHub이 만드는 토큰 모양(ghp_…, github_pat_…). */
+const GITHUB_TOKEN = /^(?:gh[a-z]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{60,})$/;
 
 /** 토큰 입력칸. 한 번만 만들고 안내 화면·설정 화면 중 보이는 곳에 옮겨 붙인다. */
 const tokenField = (() => {
@@ -376,30 +403,39 @@ const tokenField = (() => {
     input.value = '';
     save.disabled = true;
   };
+  // 토큰을 통째로 붙여넣으면 단추를 누르지 않아도 바로 연결한다.
+  input.addEventListener('paste', () => setTimeout(() => { if (GITHUB_TOKEN.test(input.value.trim())) submit(); }));
   input.addEventListener('input', () => { save.disabled = input.value.trim() === ''; });
   input.addEventListener('keydown', (event) => { if (event.key === 'Enter') submit(); });
   save.addEventListener('click', submit);
   return element;
 })();
 
-function placeTokenField() {
-  const slot = document.querySelector('[data-slot="token"]');
-  if (slot) {
-    slot.replaceWith(tokenField);
-    tokenField.querySelector('#tokenSave').textContent = t('Save');
-    tokenField.querySelector('#tokenInput').setAttribute('aria-label', t('Personal access token'));
-    tokenField.querySelector('#tokenLink').innerHTML = esc(t('Create a token on GitHub (repo, notifications, read:org)')) + icon('external');
-    const error = tokenField.querySelector('#tokenError');
-    error.hidden = !view.tokenSaveFailed;
-    error.textContent = view.tokenCannotEncrypt
-      ? t('There is no keyring to encrypt the token. Install or unlock GNOME Keyring or KWallet, or sign in with gh auth login.')
-      : t("Couldn't save the token. Try again.");
-  } else {
-    tokenField.remove();
-  }
+/** 토큰 입력칸의 글. 화면 언어를 받은 뒤 한 번만 넣는다. */
+function labelTokenField() {
+  tokenField.querySelector('#tokenSave').textContent = t('Connect');
+  tokenField.querySelector('#tokenInput').setAttribute('aria-label', t('Personal access token'));
+  tokenField.querySelector('#tokenLink').innerHTML = esc(t('Create a token on GitHub (repo, notifications, read:org)')) + icon('external');
+  wrapLabels(tokenField);
 }
 
-// MARK: - 설정
+function placeTokenField() {
+  const slot = [...document.querySelectorAll('[data-slot="token"]')].find((element) => !element.closest('[hidden]'));
+  if (!slot) {
+    tokenField.remove();
+    return;
+  }
+  if (tokenField.parentElement !== slot) slot.append(tokenField);
+  // 연결 안내에는 1단계에 같은 링크가 단추로 있다.
+  tokenField.querySelector('#tokenLink').hidden = view.showsOnboarding && !view.showingSettings;
+  const error = tokenField.querySelector('#tokenError');
+  error.hidden = !view.tokenSaveFailed;
+  error.textContent = view.tokenCannotEncrypt
+    ? t('There is no keyring to encrypt the token. Install or unlock GNOME Keyring or KWallet, or sign in with GitHub CLI (cli.github.com).')
+    : t("Couldn't save the token. Try again.");
+}
+
+// MARK: 설정
 
 /** 아이콘 · 제목(· 설명) · 스위치 한 줄. 줄 어디를 눌러도 켜고 끈다. args는 누를 때 action에 넘길 값이다. */
 function switchRow({ symbol, tint = 'secondary', title, subtitle = '', on, action, args, compact = false, disabled = false }) {
@@ -425,15 +461,17 @@ function renderSettings() {
   const s = view.settings;
   const tabs = [['notifications', t('Notifications'), 'bell'], ['list', t('List'), 'rows'], ['general', t('General'), 'settings']];
   const body = { notifications: notificationSettings, list: listSettings, general: generalSettings }[settingsTab] || notificationSettings;
-  $('#settings').innerHTML = `
+  const scrollTop = $('#settingsScroll')?.scrollTop || 0;
+  draw('#settings', `
     <div class="settings-header">${iconButton('chevronLeft', t('Back'), actionAttrs('setShowingSettings', false))}<strong>${esc(t('Settings'))}</strong></div>
     <div class="tabs" role="tablist">${tabs.map(([id, title, symbol]) => `<button type="button" role="tab" class="tab${settingsTab === id ? ' selected' : ''}" aria-selected="${settingsTab === id}" data-ui="tab:${id}">${icon(symbol)}${esc(title)}</button>`).join('')}</div>
     <div class="settings-scroll" id="settingsScroll" role="tabpanel">${body(s)}</div>
     <footer class="footer"><span class="secondary">GitBell ${esc(view.version)}</span>
-      ${view.availableUpdate ? `<span class="tag">${esc(format('%@ available', view.availableUpdate))}</span>` : ''}
+      ${renderSettingsUpdate()}
       <button type="button" class="link with-icon" ${actionAttrs('openLink', 'project')}>${esc(t('GitHub'))}${icon('external')}</button>
       <span class="spacer"></span>
-      <button type="button" class="pill" ${actionAttrs('quit')}>${icon('power')}${esc(t('Quit GitBell'))}</button></footer>`;
+      <button type="button" class="pill" ${actionAttrs('quit')}>${icon('power')}${esc(t('Quit GitBell'))}</button></footer>`);
+  $('#settingsScroll').scrollTop = scrollTop;
 }
 
 function notificationSettings(s) {
@@ -567,7 +605,7 @@ function generalSettings(s) {
     + settingsSection(t('Keyboard'), shortcut + DIVIDER + keysHelp);
 }
 
-// MARK: - 내 리뷰
+// MARK: 내 리뷰
 
 /** 내 리뷰 상태별 아이콘·색과 이름(목록 항목과 같은 모양). */
 const REVIEW_STYLE = {
@@ -593,7 +631,7 @@ function reviewRow(pull, { kind, label, time, flag = '', alert = false }) {
       <span class="kind-badge tint-${tint}">${icon(symbol, '', { still: true })}</span>
       <span class="row-text">
         <span class="context"><span class="repo">${esc(pull.repo.split('/').pop())}</span><span class="target">#${pull.number}</span>
-          <span class="spacer"></span><span class="time" data-time="${esc(time)}">${esc(relative(time))}</span></span>
+          <span class="spacer"></span><span class="time" data-time="${esc(time)}"></span></span>
         <span class="title" dir="auto">${esc(pull.title)}</span>
         <span class="meta"><span class="kind tint-${tint}">${esc(label)}</span><span class="tertiary">·</span>${avatarImage(pull.avatar)}<span class="actor">${esc(pull.author)}</span>
           <span class="spacer"></span>${flag ? `<span class="review-flag${alert ? ' alert' : ''}" title="${esc(flag)}">${alert ? icon('arrowUp') : ''}<span class="flag-text">${esc(flag)}</span></span>` : ''}</span>
@@ -625,7 +663,7 @@ function renderReviews() {
     </div>`;
 }
 
-// MARK: - 고르기 메뉴(저장소·정렬·우클릭)
+// MARK: 고르기 메뉴(저장소·정렬·우클릭)
 
 function optionRow({ title, subtitle = '', detail = '', unread = 0, selected = null, symbol = '', label = '', attrs = '' }) {
   // 고르는 메뉴(저장소·정렬)는 골라진 것을 화면 읽기 프로그램도 알 수 있게 한다.
@@ -701,12 +739,16 @@ function openMenuName() {
 }
 
 function openMenu(name, arg, anchor, opener = null) {
+  // 다른 메뉴가 열려 있었으면 그 단추의 열림 표시(aria-expanded)를 되돌린다.
+  closeMenu();
   menuOpener = opener;
   menuBuilder = () => menus[name](arg);
   const html = menuBuilder();
   if (html == null) return closeMenu();
   const menu = $('#menu');
-  menu.innerHTML = html;
+  // 같은 메뉴를 다시 열어도 지난번 스크롤 자리가 남지 않게 새로 그린다.
+  drawn.delete('#menu');
+  draw('#menu', html);
   menu.hidden = false;
   menu.dataset.menu = name;
   // 저장소·정렬 메뉴는 연 단추의 이름(예: '정렬: 최신순')으로 읽힌다.
@@ -765,16 +807,12 @@ function moveMenuFocus(key) {
   options[next].focus();
 }
 
-// MARK: - 그리기
+// MARK: 그리기
 
 /**
- * 다시 그리기 전에 키보드 초점이 있던 버튼을 기억할 이름표.
- * 화면을 innerHTML로 통째로 다시 그려, 그대로 두면 칩을 Enter로 누를 때마다 초점이 사라졌다.
- * data-ui·data-event는 그대로 찾고, 나머지는 같은 동작(data-action) 버튼 중 몇 번째인지로 찾는다.
- */
-/**
  * 다시 그리기 전, 키보드 초점이 어디 있었는지 기억한다.
- * 화면은 다시 그릴 때마다 새 버튼으로 바뀌어 초점이 사라지므로, 같은 버튼(또는 그 자리를 대신할 곳)을 찾아 돌려준다.
+ * 다시 그린 영역(draw)은 새 버튼으로 바뀌어 초점이 사라지므로, 같은 버튼(또는 그 자리를 대신할 곳)을 찾아 돌려준다.
+ * data-ui·data-event는 그대로 찾고, 나머지는 같은 동작(data-action) 버튼 중 몇 번째인지로 찾는다.
  */
 function focusKey() {
   const element = document.activeElement;
@@ -862,7 +900,7 @@ function fitFilterChips() {
 }
 
 /** 화면 읽기 프로그램에 마지막으로 알린 상태. 같은 내용을 다시 그릴 때마다 되풀이해 알리지 않는다. */
-let announced = { problem: null, undo: null, search: '' };
+let announced = { problem: null, undo: null, search: '', update: null };
 let searchAnnounceTimer = null;
 
 /**
@@ -875,6 +913,9 @@ function announceChanges() {
   // 같은 문구라도 새로 생긴 되돌리기(stamp가 다름)면 다시 알린다.
   const undo = view.readUndo ? view.readUndo.stamp : null;
   if (undo != null && undo !== announced.undo) messages.push(view.readUndo.text);
+  const update = view.update ? view.update.phase : null;
+  if (update === 'failed' && announced.update !== update) messages.push(t("Couldn't update GitBell."));
+  if (update === 'installing' && announced.update !== update) messages.push(t('Installing. GitBell will reopen in a moment…'));
   const search = view.query.search || '';
   if (search !== announced.search) {
     // 검색 결과 수는 글자를 다 친 뒤 한 번만 알린다.
@@ -883,59 +924,99 @@ function announceChanges() {
       searchAnnounceTimer = setTimeout(() => { $('#announcer').textContent = format('%lld items', view.visibleCount); }, 700);
     }
   }
-  announced = { problem: view.problemMessage, undo, search };
+  announced = { problem: view.problemMessage, undo, search, update };
   if (messages.length) $('#announcer').textContent = messages.join(' ');
+}
+
+/** 영역마다 지금 그려져 있는 HTML(draw). */
+const drawn = new Map();
+
+/**
+ * 영역의 HTML이 지난번과 다를 때만 새로 그린다. 확인할 때마다 목록을 통째로 다시 만들지 않아 가볍고,
+ * 그대로인 영역에서는 키보드 초점과 스크롤, 마우스를 올린 표시가 끊기지 않는다.
+ * @returns {boolean} 새로 그렸는지
+ */
+function draw(selector, html) {
+  if (drawn.get(selector) === html) return false;
+  drawn.set(selector, html);
+  const area = $(selector);
+  area.innerHTML = html;
+  wrapLabels(area);
+  return true;
+}
+
+/** 가운데 영역(목록·내 리뷰·연결 안내)을 그리고, 새로 그렸으면 보던 자리로 스크롤을 돌려놓는다. */
+function drawContent(html) {
+  if (drawn.get('#content') === html) return;
+  const anchor = listAnchor();
+  const reviewsTop = $('#reviewsList')?.scrollTop || 0;
+  draw('#content', html);
+  setRowHeight();
+  restoreListAnchor(anchor);
+  if ($('#reviewsList')) $('#reviewsList').scrollTop = reviewsTop;
+}
+
+/** 아직 그리지 않은 줄(content-visibility)의 높이를 실제 줄 높이로 둔다. 어림값이 다르면 줄을 그리면서 보던 자리가 밀린다. */
+function setRowHeight() {
+  // 제목이 두 줄인 항목이 섞여 있어, 앞의 몇 줄 중 가장 낮은 것을 쓴다.
+  const heights = [...document.querySelectorAll('#content .row-item')].slice(0, 5).map((row) => row.getBoundingClientRect().height);
+  const height = Math.min(...heights);
+  if (height > 0 && height < Infinity) $('#content').style.setProperty('--row-height', `${height}px`);
 }
 
 function render() {
   if (!view) return;
   const focused = focusKey();
-  const anchor = listAnchor();
-  const settingsScroll = $('#settingsScroll');
-  const settingsTop = settingsScroll ? settingsScroll.scrollTop : 0;
-
-  const showingReviews = view.showingReviews && !view.showingSettings && view.reviews != null;
-  const reviewsList = $('#reviewsList');
-  const reviewsTop = reviewsList ? reviewsList.scrollTop : 0;
-  document.body.classList.toggle('compact', view.settings.density === 'compact');
+  const isCompact = view.settings.density === 'compact';
+  if (document.body.classList.contains('compact') !== isCompact) {
+    document.body.classList.toggle('compact', isCompact);
+    // 줄 높이가 달라지니 목록을 새로 그려 다시 잰다.
+    drawn.delete('#content');
+  }
   $('#main').hidden = view.showingSettings;
   $('#settings').hidden = !view.showingSettings;
-  if (view.showingSettings) {
-    renderSettings();
-    $('#settingsScroll').scrollTop = settingsTop;
-  } else if (showingReviews) {
-    renderHeader();
-    renderSearch(true);
-    $('#body').innerHTML = renderFilters(true) + renderReviews() + renderFooter();
-    wrapLabels(document.body);
-    $('#reviewsList').scrollTop = reviewsTop;
-    fitFilterChips();
-  } else {
-    renderHeader();
-    renderSearch();
-    $('#body').innerHTML = view.showsOnboarding
-      ? renderProblem() + renderOnboarding()
-      : renderFilters() + renderProblem() + renderQuiet() + renderSince() + renderList() + renderUndo() + renderUpdate() + renderFooter();
-    wrapLabels(document.body);
-    restoreListAnchor(anchor);
-    fitFilterChips();
-  }
-  if (view.showingSettings) wrapLabels(document.body);
+  if (view.showingSettings) renderSettings();
+  else renderMain();
+  refreshTimes(true);
   placeTokenField();
   restoreFocus(focused);
   announceChanges();
-  if (menuBuilder && !$('#menu').hidden) {
-    const html = menuBuilder();
-    if (html == null) closeMenu();
-    else {
-      // 새 자료가 와서 메뉴를 다시 그려도 키보드 초점이 있던 항목을 지킨다.
-      const menu = $('#menu');
-      const focused = [...menu.querySelectorAll('.option')].indexOf(document.activeElement);
-      menu.innerHTML = html;
-      if (focused >= 0) menu.querySelectorAll('.option')[focused]?.focus();
-    }
-  }
+  redrawMenu();
   requestAnimationFrame(reportSize);
+}
+
+function renderMain() {
+  const showingReviews = view.showingReviews && view.reviews != null;
+  renderHeader();
+  renderSearch(showingReviews);
+  if (showingReviews) {
+    drawBody({ filters: renderFilters(true), content: renderReviews(), bottom: renderFooter() });
+  } else if (view.showsOnboarding) {
+    drawBody({ notices: renderProblem(), content: renderOnboarding(), bottom: renderUpdate() });
+  } else {
+    drawBody({ filters: renderFilters(), notices: renderProblem() + renderQuiet() + renderSince(), content: renderList(),
+      bottom: renderUndo() + renderUpdate() + renderFooter() });
+  }
+}
+
+function drawBody({ filters = '', notices = '', content, bottom }) {
+  if (draw('#filters', filters)) fitFilterChips();
+  draw('#notices', notices);
+  drawContent(content);
+  draw('#bottom', bottom);
+}
+
+/** 열린 메뉴를 새 자료로 다시 그린다. 키보드 초점이 있던 항목은 지킨다. */
+function redrawMenu() {
+  const menu = $('#menu');
+  if (!menuBuilder || menu.hidden) return;
+  const html = menuBuilder();
+  if (html == null) {
+    closeMenu();
+    return;
+  }
+  const focused = [...menu.querySelectorAll('.option')].indexOf(document.activeElement);
+  if (draw('#menu', html) && focused >= 0) menu.querySelectorAll('.option')[focused]?.focus();
 }
 
 /** 글자를 감싸 위아래 가운데를 맞출 곳: 테두리·바탕이 있는 단추와, 아이콘 옆에 글자를 둔 줄. */
@@ -973,20 +1054,23 @@ function setMaxHeight(height) {
   if (height > 0) document.documentElement.style.setProperty('--max-height', `${height}px`);
 }
 
-/**
- * 패널을 열어 둔 동안에도 '3분 전' 같은 시간이 바뀌게 한다. 숨은 패널은 고치지 않고 열 때 맞춘다(onShown).
- * force: 패널을 막 열었을 때. 그 순간에는 document.hidden이 아직 true일 수 있다.
- */
 /** 패널이 숨어 있는지. 일부 환경(Linux)은 창을 숨겨도 document.hidden이 false라 앱이 따로 알려 준다(onHidden). */
 let panelHidden = false;
 
+/**
+ * '3분 전' 같은 시각([data-time])을 채운다. HTML에는 시각을 넣지 않아, 시간이 흘러도 목록을 다시 그리지 않는다(draw).
+ * 패널을 열어 둔 동안에는 30초마다 고친다. 숨은 패널은 고치지 않고 열 때 맞춘다(onShown).
+ * @param {boolean} [force]  막 그렸거나 패널을 막 열었을 때. 그 순간에는 document.hidden이 아직 true일 수 있다.
+ */
 function refreshTimes(force = false) {
-  // 숨은 패널의 시각은 고치지 않는다. 열 때 다시 맞춘다(onShown).
   if (!force && (document.hidden || panelHidden)) return;
-  for (const element of document.querySelectorAll('[data-time]')) element.textContent = relative(element.dataset.time);
+  for (const element of document.querySelectorAll('[data-time]')) {
+    const text = relative(element.dataset.time);
+    if (element.textContent !== text) element.textContent = text;
+  }
 }
 
-// MARK: - 입력
+// MARK: 입력
 
 function toggleSearch(force) {
   // 내 리뷰를 보는 동안은 검색칸이 숨어 있다. 검색을 누르면 알림 목록으로 돌아가 검색칸을 연다(setShowingSearch).
@@ -1253,7 +1337,7 @@ $('#searchClear').addEventListener('click', () => {
   bridge.action('setQuery', { search: '' });
 });
 
-// MARK: - 시작
+// MARK: 시작
 
 async function start() {
   const init = await bridge.init();
@@ -1262,6 +1346,7 @@ async function start() {
   locale = init.locale || 'en-US';
   platform = init.platform || platform;
   document.documentElement.lang = locale.slice(0, 2);
+  document.documentElement.dataset.platform = platform;
   if (init.accent) document.documentElement.style.setProperty('--accent', init.accent);
   setMaxHeight(init.maxHeight);
   $('#searchIcon').innerHTML = icon('search');
@@ -1271,6 +1356,7 @@ async function start() {
   $('#searchInput').setAttribute('aria-label', t('Search activity'));
   $('#searchClear').setAttribute('aria-label', t('Clear search'));
   $('#searchClear').title = t('Clear search');
+  labelTokenField();
   view = init.view;
   render();
   bridge.onView((next) => {

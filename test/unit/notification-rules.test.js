@@ -1,4 +1,4 @@
-// 알림 규칙(NotificationRulesTests.swift와 같은 경우): 내 활동, 포크 브랜치, 마크다운 미리보기,
+// 알림 규칙: 내 활동, 포크 브랜치, 마크다운 미리보기,
 // 기록 상한에서 안 읽은 항목 지키기, 처음 실행에서 실패한 저장소는 나중에 알리지 않기.
 'use strict';
 
@@ -79,7 +79,8 @@ test('안정성: 시계가 며칠 앞으로 뛰었다 돌아와도 같은 항목
   const state = laterState();
   const comment = event('o/r#ic:1');
   assert.equal(WatchState.apply(state, [comment], { now, includeOwn: false }).length, 1);
-  WatchState.apply(state, [], { now: '2026-11-20T12:00:00Z', includeOwn: false });   // 시계가 10일 앞으로
+  // 시계가 10일 앞으로
+  WatchState.apply(state, [], { now: '2026-11-20T12:00:00Z', includeOwn: false });
   assert.equal(WatchState.apply(state, [comment], { now, includeOwn: false }).length, 0);
   assert.equal(state.history.filter((e) => e.id === 'o/r#ic:1').length, 1, '기록에도 한 번만');
 });
@@ -101,7 +102,7 @@ test('안정성: 기록 상한에 바로 걸려 빠진 항목은 알리지 않�
 test('안정성: 계속 실패하는 push 커밋 제목은 몇 번 뒤 그만 읽는다', async () => {
   const api = { async get() { throw new GitHubError('http', 'Bad Gateway', 502); } };
   let push = { id: 'o/r#act:1', repo: 'o/r', kind: 'push', before: 'a', after: 'b', title: '', detailResolved: false };
-  for (let attempt = 0; attempt < 3; attempt += 1) push = (await Poller.resolvePushDetail(api, push)).event;
+  for (let attempt = 0; attempt < 3; attempt += 1) push = (await Poller.resolvePush(api, push)).event;
   assert.equal(push.detailResolved, true);
   assert.equal(push.detailAttempts, 3);
 });

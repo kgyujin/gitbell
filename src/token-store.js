@@ -20,24 +20,30 @@ function ghCandidates(env = process.env, platform = process.platform) {
 function run(command, args) {
   return new Promise((resolve) => {
     execFile(command, args, { windowsHide: true, timeout: 10000 }, (error, stdout) => {
-      resolve(error ? null : String(stdout).trim());
+      resolve({ isInstalled: !error || error.code !== 'ENOENT', output: error ? '' : String(stdout).trim() });
     });
   });
 }
 
+/**
+ * GitHub CLI의 로그인을 찾는다. 설치된 gh를 처음 찾은 곳에서 멈춘다(어디에 있든 같은 로그인을 쓴다).
+ * @returns {Promise<{token: string|null, isInstalled: boolean}>} isInstalled: 로그인하지 않았어도 gh가 있으면 true
+ */
 async function readGitHubCLI(candidates = ghCandidates()) {
   for (const gh of candidates) {
-    const token = await run(gh, ['auth', 'token']);
-    if (token) return token;
+    const { isInstalled, output } = await run(gh, ['auth', 'token']);
+    if (isInstalled) return { token: output || null, isInstalled };
   }
-  return null;
+  return { token: null, isInstalled: false };
 }
 
 /**
  * @param {{file: string, safeStorage: {isEncryptionAvailable(): boolean, encryptString(s: string): Buffer,
- *          decryptString(b: Buffer): string}, readCLI?: () => Promise<string|null>}} options
+ *          decryptString(b: Buffer): string}, readCLI?: typeof readGitHubCLI}} options
  */
 function createTokenStore({ file, safeStorage, readCLI = readGitHubCLI }) {
+  let isCLIInstalled = false;
+
   function readSaved() {
     try {
       return safeStorage.decryptString(fs.readFileSync(file)).trim() || null;
@@ -47,18 +53,20 @@ function createTokenStore({ file, safeStorage, readCLI = readGitHubCLI }) {
   }
 
   return {
+    /** 마지막으로 토큰을 찾을 때(resolve) gh가 있었는지. 없는 사람에게 터미널 명령을 권하지 않으려고 본다. */
+    hasCLI: () => isCLIInstalled,
     async resolve() {
       const saved = readSaved();
       if (saved) return { value: saved, source: 'saved' };
       const cli = await readCLI();
-      if (cli) return { value: cli, source: 'githubCLI' };
-      return null;
+      isCLIInstalled = cli.isInstalled;
+      return cli.token ? { value: cli.token, source: 'githubCLI' } : null;
     },
-    /** 암호화할 수 없으면 저장하지 않고 false를 돌려준다(토큰을 평문으로 남기지 않는다). */
     /** 운영체제가 토큰을 암호화할 수 있는지. Linux에서 키링(GNOME Keyring·KWallet)이 없으면 false. */
     canEncrypt() {
       return safeStorage.isEncryptionAvailable();
     },
+    /** 암호화할 수 없으면 저장하지 않고 false를 돌려준다(토큰을 평문으로 남기지 않는다). */
     save(token) {
       if (!safeStorage.isEncryptionAvailable()) return false;
       try {

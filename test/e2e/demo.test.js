@@ -146,6 +146,21 @@ test('데모 패널: 트레이 아이콘을 그린다', async (t) => {
     return Promise.all([mac.x1, mac.x2, other.x1, other.x2].map(size));
   });
   assert.deepEqual(sizes, [18, 36, 16, 32]);
+
+  // Windows는 트레이에 1배 그림만 써서, 화면 배율에 맞는 크기 하나를 그린다. 선으로 그리면 불투명한 픽셀이 칸의 5~11%뿐이라 흐려 보인다.
+  const solid = await window.evaluate(async () => {
+    const canvas = document.querySelector('#trayCanvas');
+    const results = [];
+    for (const scale of [1, 1.25, 1.5, 2]) {
+      const images = drawTrayIcons(canvas, { unread: 0, showsCount: true, hasProblem: false, dark: true, scale });
+      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      const alphas = [...pixels].filter((_, index) => index % 4 === 3);
+      results.push({ size: canvas.width, x2: 'x2' in images, opaque: alphas.filter((a) => a > 250).length / alphas.length });
+    }
+    return results;
+  });
+  assert.deepEqual(solid.map(({ size, x2 }) => [size, x2]), [[16, false], [20, false], [24, false], [32, false]]);
+  for (const { size, opaque } of solid) assert.ok(opaque > 0.25, `${size}px: 불투명한 픽셀 ${Math.round(opaque * 100)}%`);
 });
 
 test('데모 패널: 창을 닫아도(Alt+F4) 없어지지 않고 숨는다', async (t) => {
@@ -334,6 +349,64 @@ test('데모 패널: 새 항목이 쌓여도 보던 자리를 지키고, 다시 
   });
   await window.waitForFunction(() => document.querySelector('#list').scrollTop === 0);
   assert.deepEqual(errors, []);
+});
+
+test('데모 패널: 바뀐 영역만 다시 그리고, 다시 그려도 보던 자리가 밀리지 않는다', async (t) => {
+  const { app, window, errors } = await launch({ args: ['--demo'] });
+  t.after(() => app.close());
+  await window.waitForSelector('.row-item');
+  await window.evaluate(() => document.documentElement.style.setProperty('--max-height', '420px'));
+
+  const keepsList = await window.evaluate(() => {
+    const row = document.querySelector('#list .row-item');
+    view = { ...view, isRefreshing: true };
+    render();
+    return row.isConnected;
+  });
+  assert.equal(keepsList, true, '새로고침 표시만 바뀌면 목록은 그대로 둔다');
+  assert.ok(await window.evaluate(() => [...document.querySelectorAll('[data-time]')].every((time) => time.textContent !== '')),
+    '시각은 HTML 밖에서 채운다');
+
+  const positions = await window.evaluate(async () => {
+    const list = () => document.querySelector('#list');
+    const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
+    const tops = [];
+    list().scrollTop = 120;
+    for (let round = 0; round < 4; round += 1) {
+      view.sections[0].events[0].title = `Changed ${round}`;
+      render();
+      await nextFrame();
+      tops.push(list().scrollTop);
+    }
+    return tops;
+  });
+  assert.deepEqual(positions, [120, 120, 120, 120]);
+  assert.deepEqual(errors, []);
+});
+
+test('데모 패널: 줄 높이가 정수라 다시 그려도 화소가 어긋나지 않는다', async (t) => {
+  const { app, window } = await launch({ args: ['--demo'] });
+  t.after(() => app.close());
+  await window.waitForSelector('.row-item');
+  // .tx는 글자 위아래 여백을 잘라 낸 상자라 소수이고, 바깥 높이에는 영향을 주지 않는다.
+  const fractional = () => window.evaluate(() => [...document.querySelectorAll('.section-header, .row-item, .context, .title, .meta, .since-bar, .setting-block')]
+    .filter((element) => element.getClientRects().length && !Number.isInteger(element.getBoundingClientRect().height))
+    .map((element) => `${element.className} ${element.getBoundingClientRect().height}`));
+  assert.deepEqual(await fractional(), []);
+  await window.evaluate(() => { view = { ...view, showingSettings: true }; render(); });
+  assert.deepEqual(await fractional(), []);
+});
+
+test('데모 패널: 다른 메뉴를 열면 앞 메뉴 단추는 닫힘으로 읽힌다', async (t) => {
+  const { app, window } = await launch({ args: ['--demo'] });
+  t.after(() => app.close());
+  await window.waitForSelector('.row-item');
+  await window.locator('#repoMenuButton').click();
+  assert.equal(await window.locator('#repoMenuButton').getAttribute('aria-expanded'), 'true');
+  // 열린 메뉴가 단추를 가려도 키보드로는 누를 수 있다.
+  await window.locator('#sortMenuButton').press('Enter');
+  assert.equal(await window.locator('#repoMenuButton').getAttribute('aria-expanded'), 'false');
+  assert.equal(await window.locator('#sortMenuButton').getAttribute('aria-expanded'), 'true');
 });
 
 test('데모 패널: 숨은 동안에는 다시 그리지 않고, 열 때 바뀐 자료를 보인다', async (t) => {

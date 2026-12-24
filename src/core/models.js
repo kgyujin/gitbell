@@ -97,9 +97,14 @@ function encodePath(path) {
   return path.split('/').map(encodeURIComponent).join('/');
 }
 
+/** 같은 계정인지. GitHub 로그인 이름은 대소문자를 가리지 않는다. */
+function sameLogin(a, b) {
+  return typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
+}
+
 module.exports = {
   EventKind,
-  EventCategory,
+  sameLogin,
   NotificationGroup,
   categoryOf,
   isPush,

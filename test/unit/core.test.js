@@ -1,4 +1,4 @@
-// GitBellCoreTests.swift를 옮긴 검증. GitHub에 실제로 요청하지 않는다.
+// 핵심 로직(활동 만들기, 상태, 확인)의 검증. GitHub에 실제로 요청하지 않는다.
 'use strict';
 
 const test = require('node:test');
@@ -13,6 +13,8 @@ const { repo, now, since, recent, old, user, sampleSnapshot, fakeGitHub } = requ
 const id = (suffix) => `${repo}#${suffix}`;
 const build = () => EventBuilder.build(sampleSnapshot(), repo, since);
 const byID = (events) => new Map(events.map((e) => [e.id, e]));
+/** 상태에 남은 안 읽은 항목 수. */
+const unreadCount = (state) => state.history.filter((e) => e.isUnread).length;
 
 test('TextPreview: 인용과 제목 기호를 건너뛴다', () => {
   assert.equal(firstLine('> > 인용\n\n실제 답글\n둘째'), '실제 답글');
@@ -92,7 +94,7 @@ test('WatchState: 첫 실행은 알리지 않고 기록만 채운다', () => {
   const toNotify = WatchState.apply(state, events, { now, includeOwn: false });
   assert.deepEqual(toNotify, []);
   assert.equal(state.history.length, events.length - 1, '내 머지 1건은 빠진다');
-  assert.equal(WatchState.unreadCount(state), 0);
+  assert.equal(unreadCount(state), 0);
   assert.equal(state.lastChecked, now);
 });
 
@@ -103,7 +105,7 @@ test('WatchState: 다음 실행부터 다른 사람 활동을 한 번만 알린�
   assert.ok(notified.has(id('pr-open:33')));
   assert.ok(!notified.has(id('pr-merged:32')), '내 활동은 알리지 않는다');
   assert.ok(state.seen[id('pr-merged:32')], '다시 판단하지 않게 본 항목에는 남긴다');
-  assert.equal(WatchState.unreadCount(state), notified.size);
+  assert.equal(unreadCount(state), notified.size);
 
   const again = WatchState.apply(state, events, { now: '2026-11-09T06:02:00Z', includeOwn: false });
   assert.deepEqual(again, [], '같은 항목은 다시 알리지 않는다');
@@ -134,9 +136,9 @@ test('WatchState: 읽음 표시', () => {
   WatchState.apply(state, build(), { now, includeOwn: false });
   WatchState.markRead(state, state.history[0].id);
   assert.equal(state.history[0].isUnread, false);
-  assert.ok(WatchState.unreadCount(state) > 0);
+  assert.ok(unreadCount(state) > 0);
   WatchState.markRead(state);
-  assert.equal(WatchState.unreadCount(state), 0);
+  assert.equal(unreadCount(state), 0);
 });
 
 test('WatchState: 예전 형식은 조용히 다시 시작한다', () => {
@@ -155,10 +157,10 @@ test('WatchState: JSON으로 저장했다 읽어도 같다', () => {
   WatchState.apply(state, build(), { now, includeOwn: false });
   const restored = WatchState.migrated(JSON.parse(JSON.stringify(state)));
   assert.deepEqual(restored.history, state.history);
-  assert.equal(WatchState.unreadCount(restored), WatchState.unreadCount(state));
+  assert.equal(unreadCount(restored), unreadCount(state));
 });
 
-test('RepoSelector: 최근 push나 새 알림이 있는 저장소만 고른다', () => {
+test('planRepos: 처음에는 최근 push나 새 알림이 있는 저장소만 고른다', () => {
   const repos = [
     { full_name: 'a/pushed', pushed_at: '2026-11-08T00:00:00Z', archived: false },
     { full_name: 'a/quiet', pushed_at: '2026-10-01T00:00:00Z', archived: false },
@@ -170,7 +172,7 @@ test('RepoSelector: 최근 push나 새 알림이 있는 저장소만 고른다',
     { repository: { full_name: 'b/stale' }, updated_at: old },
     { repository: { full_name: 'a/pushed' }, updated_at: recent },
   ];
-  assert.deepEqual(WatchState.selectRepos(repos, notifications, { since, now }), ['a/pushed', 'b/commented']);
+  assert.deepEqual(WatchState.planRepos(repos, notifications, { since, now }), ['a/pushed', 'b/commented']);
 });
 
 function api(pushTime) {
@@ -210,7 +212,7 @@ test('Poller: 다음 실행은 커밋 제목을 채운 push를 알린다', async
   const result = await Poller.refresh(api(recent), state, { now, includeOwn: false });
   assert.equal(result.newEvents.length, 1);
   assert.equal(result.newEvents[0].title, 'fix: 마지막 커밋', '알림에도 커밋 제목이 들어간다');
-  assert.equal(WatchState.unreadCount(result.state), 1);
+  assert.equal(unreadCount(result.state), 1);
   assert.equal(state.history.length, 0, '넘긴 상태는 바꾸지 않는다');
 });
 
@@ -225,8 +227,8 @@ test('Poller: since는 밀리초 없는 ISO 시각으로 보낸다', async () =>
 });
 
 test('Poller: compare가 실패하면 마지막 커밋 제목만 읽는다', async () => {
-  const fake = fakeGitHub([['repos/o/r/commits/bbb', { commit: { message: '강제 push 뒤 커밋' } }]]);
-  const resolved = await Poller.resolvePush(fake, { id: 'x', repo: 'o/r', kind: 'forcePush', before: 'gone', after: 'bbb', title: '', detailResolved: false });
+  const fake = fakeGitHub([['repos/o/r/git/commits/bbb', { message: '강제 push 뒤 커밋' }]]);
+  const { event: resolved } = await Poller.resolvePush(fake, { id: 'x', repo: 'o/r', kind: 'forcePush', before: 'gone', after: 'bbb', title: '', detailResolved: false });
   assert.equal(resolved.title, '강제 push 뒤 커밋');
   assert.equal(resolved.detailResolved, true);
 });

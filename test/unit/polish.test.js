@@ -120,7 +120,7 @@ test('push 커밋 제목: 한도·네트워크 실패는 다음에 다시 읽고
   const pushEvent = makeEvent({ id: 'o/r#act:1', repo: 'o/r', kind: 'push', time: '2026-11-09T05:30:00Z', actor: 'amy',
     branch: 'main', title: '', url: 'https://github.com/o/r', before: '0'.repeat(40), after: 'bbb', detailResolved: false });
   const limited = { get: async () => { throw new GitHubError('rateLimited', '', 403, null); } };
-  assert.equal((await Poller.resolvePush(limited, pushEvent)).detailResolved, false);
+  assert.equal((await Poller.resolvePush(limited, pushEvent)).event.detailResolved, false);
   const missing = { get: async () => { throw new GitHubError('http', 'Not Found', 404); } };
-  assert.equal((await Poller.resolvePush(missing, pushEvent)).detailResolved, true);
+  assert.equal((await Poller.resolvePush(missing, pushEvent)).event.detailResolved, true);
 });
