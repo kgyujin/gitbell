@@ -43,18 +43,11 @@ function routes({ withNewPush = false } = {}) {
   ];
 }
 
-/** GitHub CLI가 설치된 컴퓨터에서도 없는 것처럼 보이게 한다. Windows는 ProgramFiles를 스스로 채워 띄운 뒤에 바꾼다. */
-async function hideCLI(app, window) {
-  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'gitbell-path-'));
-  await app.evaluate((_electron, dir) => Object.assign(process.env, { PATH: dir, ProgramFiles: dir, LOCALAPPDATA: dir }), empty);
-  await window.evaluate(() => window.gitbell.action('refresh'));
-}
-
 test('연결부터 새 활동까지', async (t) => {
   const github = await startFakeGitHub({ token: TOKEN, routes: routes() });
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitbell-data-'));
   const env = isolatedEnv({ GITBELL_DATA_DIR: dataDir, GITBELL_API_URL: github.url });
-  const { app, window, errors } = await launch({ env });
+  const { app, window, errors } = await launch({ env, hidesCLI: true });
   t.after(async () => {
     await app.close();
     github.server.close();
@@ -62,7 +55,6 @@ test('연결부터 새 활동까지', async (t) => {
 
   // 토큰이 없으면 연결 안내가 보인다.
   await window.waitForSelector('.onboarding');
-  await hideCLI(app, window);
   await window.getByRole('button', { name: 'Open GitHub' }).waitFor();
   await screenshot(window, 'flow-onboarding');
   assert.equal(await window.locator('.cli-login').count(), 0, 'GitHub CLI가 없으면 터미널 명령을 보이지 않는다');

@@ -45,13 +45,14 @@ function isolatedEnv(extra = {}) {
  */
 const DRAW_WHEN_COVERED = process.platform === 'win32' ? ['--disable-features=CalculateNativeWinOcclusion'] : [];
 
-async function launch({ args = [], env = isolatedEnv(), show = true } = {}) {
+/** hidesCLI: GitHub CLI가 설치된 컴퓨터에서도 없는 것처럼 띄운다. */
+async function launch({ args = [], env = isolatedEnv(), show = true, hidesCLI = false } = {}) {
   // 패널은 다른 창이 초점을 가져가면 숨는다(blur). 숨은 창은 화면을 다시 그리지 않아 테스트가 끝나지 않는다.
   // 앱이 뜬 뒤에 이 동작을 떼면, 그 사이에 다른 창이 앞으로 와 이미 숨어 있기도 했다. 창을 만들 때부터 붙지 않게 한다.
   const app = await electron.launch({
     executablePath: require(path.join(APP_DIR, 'node_modules', 'electron')),
     args: [...DRAW_WHEN_COVERED, '-r', path.join(__dirname, 'preload-perf.js'), '-r', path.join(__dirname, 'preload-stay-open.js'),
-      APP_DIR, ...(show ? ['--show'] : []), ...args],
+      ...(hidesCLI ? ['-r', path.join(__dirname, 'preload-no-cli.js')] : []), APP_DIR, ...(show ? ['--show'] : []), ...args],
     env,
   });
   const window = await app.firstWindow();
