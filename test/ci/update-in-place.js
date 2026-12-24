@@ -24,9 +24,19 @@ function quit() {
   else spawnSync('pkill', ['-x', process.platform === 'darwin' ? 'GitBell' : 'gitbell']);
 }
 
+/**
+ * GitHub API에만 CI 토큰을 붙인다. 토큰이 없으면 한도가 IP마다 시간당 60번인데, GitHub Actions의 macOS는 여러 작업이
+ * IP를 함께 써서 HTTP 403으로 실패했다. 설치 파일은 앱과 똑같이 토큰 없이 받는다.
+ */
+function fetchWithToken(url, options = {}) {
+  const token = process.env.GITHUB_TOKEN;
+  if (!token || new URL(url).hostname !== 'api.github.com') return fetch(url, options);
+  return fetch(url, { ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` } });
+}
+
 const updater = createUpdater({
   dir: fs.mkdtempSync(path.join(os.tmpdir(), 'gitbell-update-')),
-  fetch, isPackaged: true, execPath: INSTALLED, env: { ...process.env, APPIMAGE: INSTALLED }, quit,
+  fetch: fetchWithToken, isPackaged: true, execPath: INSTALLED, env: { ...process.env, APPIMAGE: INSTALLED }, quit,
 });
 if (!updater.canInstall()) throw new Error(`cannot update ${INSTALLED}`);
 updater.install(process.argv[2]).then(() => console.log(`Updating ${INSTALLED} to ${process.argv[2]}`), (error) => {

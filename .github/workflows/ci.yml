@@ -102,6 +102,8 @@ jobs:
         run: test -x ~/Applications/GitBell.AppImage && test -f ~/.local/share/applications/gitbell.desktop
       # 앱 안의 '업데이트' 단추가 하는 일을 실제 Release 파일로 확인한다(0.6.0 → 0.8.2).
       - name: Update in place, like the Update button
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node test/ci/update-in-place.js 0.8.2
       - name: Check the update (macOS)
         if: runner.os == 'macOS'
